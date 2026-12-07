@@ -242,7 +242,9 @@ fun MainNavigationScreen(viewModel: MainViewModel) {
                             onContinueFieldWork = { viewModel.switchTab(AppTab.SEGMENTS) },
                             onViewProject = { viewModel.switchTab(AppTab.SEGMENTS) },
                             onCreateSegmentClick = { viewModel.switchTab(AppTab.SEGMENTS) },
-                            onQuickTaggingClick = { viewModel.switchTab(AppTab.SEGMENTS) }
+                            onQuickTaggingClick = { viewModel.switchTab(AppTab.SEGMENTS) },
+                            onSegmentClick = { segId -> viewModel.selectSegment(segId, navigateToDetail = true) },
+                            onResumeTaggingClick = { segId -> viewModel.startQuickTaggingForSegment(segId) }
                         )
                         AppTab.SEGMENTS -> SegmentExplorerScreen(
                             viewModel = viewModel,

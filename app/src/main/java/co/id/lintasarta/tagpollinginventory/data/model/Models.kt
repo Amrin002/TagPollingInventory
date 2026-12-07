@@ -254,7 +254,7 @@ typealias Pole = PoleEntity
 
 data class Project(
     val id: String = "PRJ-MPO-ALPACA",
-    val name: String = "Alpaca PRA - Regional Fiber Optic Survey",
+    val name: String = "Regional Fiber Optic Survey",
     val location: String = "Area 18 Maluku Papua Operation",
     val totalPoles: Int = 0,
     val completedPoles: Int = 0,

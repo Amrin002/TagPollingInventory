@@ -82,7 +82,7 @@ class InventoryRepository(private val context: Context) {
                 val p = _project.value
                 _project.value = p.copy(
                     id = "PRJ-$areaCode-ALPACA",
-                    name = "Alpaca PRA - Regional Fiber Optic Survey",
+                    name = "Regional Fiber Optic Survey",
                     location = "Area $areaId $areaName ($areaCode)",
                     segments = filtered,
                     totalPoles = totalPoles,
@@ -267,7 +267,7 @@ class InventoryRepository(private val context: Context) {
     private fun createInitialProject(): Project {
         return Project(
             id = "PRJ-MPO-ALPACA",
-            name = "Alpaca PRA - Regional Fiber Optic Survey",
+            name = "Regional Fiber Optic Survey",
             location = "Area 18 Maluku Papua Operation",
             totalPoles = 0,
             completedPoles = 0,
