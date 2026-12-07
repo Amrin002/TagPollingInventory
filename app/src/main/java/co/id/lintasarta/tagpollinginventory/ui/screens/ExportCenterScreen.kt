@@ -198,6 +198,59 @@ fun ExportCenterScreen(
             color = Color(0xFF546E7A)
         )
 
+        // 0. JSON + Foto Asli Tanpa Kompresi (Standar Baru OneDrive/eNIMS)
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            shape = RoundedCornerShape(12.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        ) {
+            Row(
+                modifier = Modifier.padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .background(Color(0xFFE0F2F1), RoundedCornerShape(10.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Code,
+                        contentDescription = null,
+                        tint = Color(0xFF00695C),
+                        modifier = Modifier.size(28.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(16.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Format JSON + Foto Asli",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Ekspor 1 JSON per segmen + salin foto JPG murni tanpa kompresi ke Downloads/RNIMS/.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.Gray
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Button(
+                        onClick = {
+                            viewModel.initiateExportFormat(ExportFormat.JSON)
+                            showOptionsDialog = true
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00695C)),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text("Ekspor JSON", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
         // 1. CSV Card
         Card(
             modifier = Modifier.fillMaxWidth(),
@@ -479,6 +532,12 @@ fun ExportOptionsModal(
                         )
                         Text("Sertakan Referensi Foto")
                     }
+                } else if (format == ExportFormat.JSON) {
+                    Text(
+                        text = "Folder output publik: Downloads/RNIMS/<Area>/<SegmentId>/ (foto asli tanpa kompresi).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFF00695C)
+                    )
                 }
             }
         },

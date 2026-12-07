@@ -4,6 +4,50 @@ Dokumen ini mencatat riwayat perubahan kode, arsitektur integrasi, dan pengujian
 
 ---
 
+## 📅 Rangkuman Sesi: 08 Desember 2026
+
+### A. Commit Pembaruan Dashboard (`b4cecbc`)
+- **Perubahan UI & Navigasi (`DashboardScreen.kt`, `Navigation.kt`, `Models.kt`, `InventoryRepository.kt`)**:
+  - Menambahkan daftar kartu **`SEGMEN SEDANG DITAGGING`** langsung di Dashboard beserta badge progres, konflik, dan navigasi ke detail segmen / lanjut form tagging.
+  - Menghilangkan seluruh teks `"Alpaca PRA -"` dan menstandarkan judul proyek menjadi **`Regional Fiber Optic Survey`**.
+  - Menambahkan unit test `DashboardActiveSegmentsTest.kt`.
+
+### B. Arsitektur Baru: Ekspor JSON per Segmen + Foto Asli Tanpa Kompresi & Tracking SHA-256
+Untuk menggantikan ketergantungan bundel KMZ terkompresi saat kirim data ke server/cloud (persiapan upload **OneDrive / SharePoint Request Files / RNIMS**; integrasi Google Drive ditahan sementara):
+
+1. **Identitas Unik User & Perangkat (`UserSessionManager.kt`)**:
+   - Menambahkan `getDeviceShortId()` (ID acak 4 karakter permanen per instalasi HP) dan `getUserFileSlug()`.
+   - Format penamaan file JSON dikunci menjadi **`<SegmentId>_<userSlug>_<deviceShortId>.json`** (contoh: `SEG-2843_amrin_7a9c.json`), sehingga dua teknisi pada segmen yang sama (termasuk saat memakai mode offline default) tidak pernah saling menimpa, sementara perangkat yang sama tetap menimpa snapshot miliknya saat update.
+   - Menyimpan pengaturan **`sharePointRequestUrl`** (tautan SharePoint *Request Files* dapat diubah sewaktu-waktu tanpa rebuild APK) dan toggle **`wifiOnlyPhotoUpload`** (persiapan constraint antrean background tahap berikutnya).
+
+2. **Database Tracking & Migrasi Aman `v6 -> v7` (`Models.kt`, `InventoryDao.kt`, `AppDatabase.kt`, `InventoryRepository.kt`)**:
+   - Menambahkan tabel **`photo_sync_records`** (pelacakan status ekspor/upload per file foto berdasarkan `photoSha256`: `PENDING`, `EXPORTED`, `UPLOADED`, `UPLOADED_CLEANED`, `FAILED`) dan **`segment_json_sync`** (`snapshotSha256`, `exportedAtIso`, `syncState`, `uploadedAtIso`).
+   - Menambahkan **`MIGRATION_6_7`** eksplisit (skema tabel diverifikasi terhadap SQL KSP `AppDatabase_Impl.kt`) agar database survei eksisting di perangkat (`segments`, `poles`, `export_files`) tetap utuh saat upgrade APK.
+   - Menambahkan **`cleanupUploadedLocalPhotos()`** untuk membersihkan file foto lokal khusus pada foto yang sudah berstatus `UPLOADED`.
+
+3. **Generator JSON Segmen & MediaStore Downloads Exporter (`SegmentJsonExporter.kt`, `PublicDownloadsExporter.kt`, `ExportEngine.kt`)**:
+   - **1 Segmen = 1 JSON** berisi seluruh array `poles` segmen tersebut beserta dukungan multi-foto `photos[]` per tiang, `capture_id`, `captured_at`, `exported_at`, serta `photo_sha256` & resolusi gambar (`inJustDecodeBounds`, **tanpa kompresi maupun modifikasi byte JPEG/EXIF**).
+   - **Delta Foto via SHA-256**: saat segmen yang sama ditambah tiang baru atau diubah catatannya, **JSON snapshot diutamakan** dan ditimpa terlebih dahulu ke `Download/RNIMS/<Area>/<SegmentId>/`, lalu hanya foto baru, berubah SHA-256, atau terhapus dari folder publik yang disalin biner 1:1 ke `Download/RNIMS/<Area>/<SegmentId>/images/`.
+   - Menambahkan `ExportFormat.JSON` pada `ExportEngine.kt` sambil tetap mempertahankan opsi ekspor lokal `KMZ` & `CSV` (dan `KML`) untuk kebutuhan Google Earth & spreadsheet offline.
+
+4. **Pembaruan UI Sync, Pusat Ekspor, & Pengaturan (`MainViewModel.kt`, `ReviewExportSyncScreen.kt`, `ExportCenterScreen.kt`, `ExportProgressScreen.kt`, `FileManagementScreen.kt`, `SettingsScreen.kt`)**:
+   - **Tab Sync & Export (`ReviewExportSyncScreen.kt`)**: menampilkan tombol ekspor semua segmen ke `Downloads/RNIMS/`, opsi *paksa salin ulang foto*, tombol buka link **SharePoint Request Files**, serta kartu status per segmen (`BELUM DIEKSPOR`, `PERLU UPDATE`, `SIAP UPLOAD`, `SUDAH DIUPLOAD`) lengkap dengan aksi **"Tandai Diupload"** manual.
+   - **Pusat Ekspor & Riwayat (`ExportCenterScreen.kt`, `ExportProgressScreen.kt`, `FileManagementScreen.kt`)**: menambahkan kartu **`Format JSON + Foto Asli`** beserta dukungan MIME type `application/json`.
+   - **Pengaturan (`SettingsScreen.kt`)**: menampilkan `ID HP`, pratinjau nama file JSON, editor tautan SharePoint *Request Files*, switch **Antrean Foto via Wi-Fi Saja**, total ukuran foto asli lokal, serta tombol manual **"Bersihkan Terupload"**.
+
+### C. Verifikasi Build & Pengujian
+- **Build & Unit Test**: `.\gradlew.bat assembleDebug testDebugUnitTest` → **BERHASIL** (`BUILD SUCCESSFUL`, exit code `0`).
+- **Cakupan Unit Test**: **18 test suite, 79 test case, 0 gagal, 0 dilewati** (termasuk 3 test baru pada `SegmentJsonExporterTest.kt` yang memverifikasi isolasi penamaan multi-user/HP, JSON multi-foto tanpa mengubah SHA-256, logika delta foto & deteksi edit atribut, serta status `UPLOADED_CLEANED`, dan pembaruan `PoleModelAndStateTest.kt`).
+- **Catatan Uji Perangkat Fisik & Sample Lokal**:
+  - Folder `sample_enims/` berisi sampel JSON & foto asli tanpa kompresi dari DB HP (`moto g67 power 5G`, 2 segmen / 7 tiang / 6 foto) disimpan lokal untuk pengujian internal atasan/eNIMS dan tidak ikut di-push ke repositori Git.
+  - Uji langsung APK hasil build terbaru di perangkat fisik belum dijalankan karena ADB tidak tersambung saat build selesai.
+
+### D. Rencana Lanjutan (Sesi Berikutnya)
+1. Instal APK terbaru ke HP fisik via ADB untuk memverifikasi migrasi Room `v6 -> v7` tanpa kehilangan data eksisting dan menguji langsung output folder `Downloads/RNIMS/<Area>/<SegmentId>/`.
+2. Memutuskan jalur final integrasi **OneDrive 1 TB / SharePoint / RNIMS publik** lalu membangun mesin antrean background **`WorkManager Queue 1/1`** untuk upload foto asli tanpa kompresi secara otomatis.
+
+---
+
 ## 📅 Rangkuman Sesi: 11 November 2026
 
 ### Pengamanan Sesi & Enkripsi Token Pengguna (Security Hardening)

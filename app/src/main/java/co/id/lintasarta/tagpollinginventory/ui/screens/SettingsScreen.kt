@@ -44,9 +44,13 @@ fun SettingsScreen(
     val networkStatus by viewModel.networkStatus.collectAsState()
     val mapCacheSize by viewModel.mapCacheSizeMB.collectAsState()
     val currentUser by viewModel.currentUser.collectAsState()
+    val sharePointRequestUrl by viewModel.sharePointRequestUrl.collectAsState()
+    val wifiOnlyPhotoUpload by viewModel.wifiOnlyPhotoUpload.collectAsState()
+    val localPhotoStats by viewModel.localPhotoStorageStats.collectAsState()
 
     LaunchedEffect(Unit) {
         viewModel.updateMapCacheSize()
+        viewModel.refreshLocalPhotoStorageStats()
     }
 
     SettingsScreenContent(
@@ -60,8 +64,17 @@ fun SettingsScreen(
         currentUser = currentUser,
         availableAreas = viewModel.availableAreas,
         deviceModel = viewModel.getDeviceModel(),
+        deviceShortId = viewModel.deviceShortId,
+        jsonFilenamePreview = viewModel.buildSegmentJsonFileNamePreview(),
+        sharePointRequestUrl = sharePointRequestUrl,
+        wifiOnlyPhotoUpload = wifiOnlyPhotoUpload,
+        localPhotoCount = localPhotoStats.first,
+        localPhotoSizeBytes = localPhotoStats.second,
         onUpdateSurveyorName = { viewModel.updateSurveyorName(it) },
         onUpdateArea = { id, label -> viewModel.setOperationalArea(id, label) },
+        onUpdateSharePointUrl = { viewModel.setSharePointRequestUrl(it) },
+        onToggleWifiOnlyUpload = { viewModel.setWifiOnlyPhotoUpload(it) },
+        onCleanupUploadedPhotos = { onDone -> viewModel.cleanupUploadedLocalPhotos(onDone) },
         onCancelMapDownload = { viewModel.cancelMapDownload() },
         onStartMapDownload = { lat, lng, radius -> viewModel.startMapDownload(lat, lng, radius) },
         onClearMapCache = { viewModel.clearMapCache() },
@@ -83,17 +96,30 @@ fun SettingsScreenContent(
     currentUser: UserSession = UserSession(),
     availableAreas: List<AreaDto> = emptyList(),
     deviceModel: String = "Android Device",
+    deviceShortId: String = "0000",
+    jsonFilenamePreview: String = "SEG-XXXX_surveyor_0000.json",
+    sharePointRequestUrl: String = "",
+    wifiOnlyPhotoUpload: Boolean = false,
+    localPhotoCount: Int = 0,
+    localPhotoSizeBytes: Long = 0L,
     onUpdateSurveyorName: (String) -> Unit = {},
     onUpdateArea: (Int, String) -> Unit = { _, _ -> },
+    onUpdateSharePointUrl: (String) -> Unit = {},
+    onToggleWifiOnlyUpload: (Boolean) -> Unit = {},
+    onCleanupUploadedPhotos: (onResult: (Int, Long) -> Unit) -> Unit = { it(0, 0L) },
     onCancelMapDownload: () -> Unit,
     onStartMapDownload: (lat: Double, lng: Double, radius: Double) -> Unit,
     onClearMapCache: () -> Unit,
     onClearAllData: () -> Unit,
     onNavigateToCameraSettings: () -> Unit
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     var showClearDialog by remember { mutableStateOf(false) }
     var showEditNameDialog by remember { mutableStateOf(false) }
     var editNameInput by remember(currentUser.displayName) { mutableStateOf(currentUser.displayName) }
+    var showSharePointDialog by remember { mutableStateOf(false) }
+    var sharePointInput by remember(sharePointRequestUrl) { mutableStateOf(sharePointRequestUrl) }
+    var showCleanupPhotosDialog by remember { mutableStateOf(false) }
 
     if (showEditNameDialog) {
         AlertDialog(
@@ -447,6 +473,123 @@ fun SettingsScreenContent(
             }
         }
 
+        // 3B. Sinkronisasi JSON & OneDrive / SharePoint
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            shape = RoundedCornerShape(12.dp)
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "JSON SEGMEN & ONEDRIVE / SHAREPOINT",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF00695C)
+                    )
+                    Text(
+                        text = "ID HP: $deviceShortId",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = TelecomPrimary
+                    )
+                }
+
+                Text(
+                    text = "Format nama file: $jsonFilenamePreview",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFF455A64)
+                )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            sharePointInput = sharePointRequestUrl
+                            showSharePointDialog = true
+                        },
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Link Request Files SharePoint",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = sharePointRequestUrl.ifBlank { "Belum diatur (ketuk untuk menempel URL dari admin)" },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.Gray,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Icon(Icons.Default.Edit, contentDescription = "Ubah Link", tint = TelecomPrimary, modifier = Modifier.size(18.dp))
+                }
+
+                HorizontalDivider(color = Color(0xFFEEEEEE))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Antrean Foto via Wi-Fi Saja",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "Jika nonaktif, upload foto 1/1 memakai Wi-Fi maupun seluler",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.Gray
+                        )
+                    }
+                    Switch(
+                        checked = wifiOnlyPhotoUpload,
+                        onCheckedChange = { onToggleWifiOnlyUpload(it) }
+                    )
+                }
+
+                HorizontalDivider(color = Color(0xFFEEEEEE))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Penyimpanan Foto Asli",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        val mbText = String.format(Locale.US, "%.1f MB", localPhotoSizeBytes / (1024.0 * 1024.0))
+                        Text(
+                            text = "$localPhotoCount file di HP ($mbText)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.Gray
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = { showCleanupPhotosDialog = true },
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text("Bersihkan Terupload", fontSize = 11.sp, color = Color(0xFF00695C))
+                    }
+                }
+            }
+        }
+
         // 4. Peta & Penyimpanan Offline
         Card(
             modifier = Modifier.fillMaxWidth(),
@@ -585,6 +728,81 @@ fun SettingsScreenContent(
             },
             dismissButton = {
                 TextButton(onClick = { showClearDialog = false }) {
+                    Text("Batal")
+                }
+            }
+        )
+    }
+
+    if (showSharePointDialog) {
+        AlertDialog(
+            onDismissRequest = { showSharePointDialog = false },
+            title = { Text("Link SharePoint Request Files", fontWeight = FontWeight.Bold, fontSize = 16.sp) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Tempel tautan Request Files dari pemilik folder SharePoint agar teknisi dapat membuka halaman upload langsung.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFF546E7A)
+                    )
+                    OutlinedTextField(
+                        value = sharePointInput,
+                        onValueChange = { sharePointInput = it },
+                        label = { Text("https://...sharepoint.com/...") },
+                        singleLine = false,
+                        maxLines = 3,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onUpdateSharePointUrl(sharePointInput)
+                        showSharePointDialog = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = TelecomPrimary)
+                ) {
+                    Text("Simpan", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSharePointDialog = false }) {
+                    Text("Batal")
+                }
+            }
+        )
+    }
+
+    if (showCleanupPhotosDialog) {
+        AlertDialog(
+            onDismissRequest = { showCleanupPhotosDialog = false },
+            title = { Text("Bersihkan Foto Sudah Terupload?", fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    text = "Hanya file foto lokal yang segmennya sudah ditandai SUDAH DIUPLOAD yang akan dihapus dari HP untuk menghemat ruang. Foto yang belum diupload tetap aman."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onCleanupUploadedPhotos { count, bytes ->
+                            val mb = String.format(Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0))
+                            android.widget.Toast.makeText(
+                                context,
+                                if (count > 0) "Dibersihkan $count foto ($mb)" else "Belum ada foto berstatus terupload untuk dibersihkan",
+                                android.widget.Toast.LENGTH_LONG
+                            ).show()
+                        }
+                        showCleanupPhotosDialog = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00695C))
+                ) {
+                    Text("Bersihkan", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCleanupPhotosDialog = false }) {
                     Text("Batal")
                 }
             }

@@ -94,6 +94,7 @@ fun FileManagementScreen(
                                             ExportFormat.CSV -> "text/csv"
                                             ExportFormat.KML -> "application/vnd.google-earth.kml+xml"
                                             ExportFormat.KMZ -> "application/vnd.google-earth.kmz"
+                                            ExportFormat.JSON -> "application/json"
                                         }
                                         putExtra(Intent.EXTRA_STREAM, uri)
                                         putExtra(Intent.EXTRA_SUBJECT, file.fileName)
@@ -122,6 +123,7 @@ fun ExportFileCard(
         ExportFormat.CSV -> Triple(Icons.Default.GridOn, Color(0xFFE8F5E9), Color(0xFF2E7D32))
         ExportFormat.KML -> Triple(Icons.Default.Public, Color(0xFFE3F2FD), TelecomPrimary)
         ExportFormat.KMZ -> Triple(Icons.Default.Archive, Color(0xFFFFF3E0), Color(0xFFEF6C00))
+        ExportFormat.JSON -> Triple(Icons.Default.Code, Color(0xFFE0F2F1), Color(0xFF00695C))
     }
 
     val sizeKb = file.sizeBytes / 1024.0

@@ -47,6 +47,12 @@ class InventoryRepository(private val context: Context) {
     private val _exportFiles = MutableStateFlow<List<ExportFile>>(emptyList())
     val exportFiles: StateFlow<List<ExportFile>> = _exportFiles.asStateFlow()
 
+    private val _photoSyncRecords = MutableStateFlow<List<PhotoSyncRecordEntity>>(emptyList())
+    val photoSyncRecords: StateFlow<List<PhotoSyncRecordEntity>> = _photoSyncRecords.asStateFlow()
+
+    private val _segmentJsonSyncs = MutableStateFlow<Map<String, SegmentJsonSyncEntity>>(emptyMap())
+    val segmentJsonSyncs: StateFlow<Map<String, SegmentJsonSyncEntity>> = _segmentJsonSyncs.asStateFlow()
+
     private val _currentDraftPole = MutableStateFlow<PoleEntity?>(null)
     val currentDraftPole: StateFlow<PoleEntity?> = _currentDraftPole.asStateFlow()
 
@@ -132,6 +138,18 @@ class InventoryRepository(private val context: Context) {
         scope.launch {
             dao.getAllExportFilesFlow().collect { files ->
                 _exportFiles.value = files
+            }
+        }
+
+        // Observasi pelacakan foto per SHA-256 dan status JSON per segmen
+        scope.launch {
+            dao.getAllPhotoSyncRecordsFlow().collect { records ->
+                _photoSyncRecords.value = records
+            }
+        }
+        scope.launch {
+            dao.getAllSegmentJsonSyncFlow().collect { syncList ->
+                _segmentJsonSyncs.value = syncList.associateBy { it.segmentId }
             }
         }
 
@@ -1345,6 +1363,67 @@ class InventoryRepository(private val context: Context) {
         return newPole
     }
 
+    suspend fun saveSegmentExportTracking(
+        segmentSync: SegmentJsonSyncEntity,
+        photoRecords: List<PhotoSyncRecordEntity>
+    ) = withContext(Dispatchers.IO) {
+        dao.insertSegmentJsonSync(segmentSync)
+        if (photoRecords.isNotEmpty()) {
+            dao.insertPhotoSyncRecords(photoRecords)
+        }
+    }
+
+    suspend fun markSegmentJsonAndPhotosUploaded(
+        segmentId: String,
+        uploadedAtIso: String
+    ) = withContext(Dispatchers.IO) {
+        val nowMs = System.currentTimeMillis()
+        dao.markSegmentJsonSyncState(segmentId, "UPLOADED", uploadedAtIso, nowMs)
+        dao.markSegmentPhotosSyncState(segmentId, "UPLOADED", nowMs)
+    }
+
+    suspend fun getPhotoSyncRecordsForSegment(segmentId: String): List<PhotoSyncRecordEntity> =
+        withContext(Dispatchers.IO) {
+            dao.getPhotoSyncRecordsBySegmentSync(segmentId)
+        }
+
+    /**
+     * Menghapus file foto lokal di HP HANYA untuk foto yang sudah berstatus UPLOADED.
+     * Foto yang masih PENDING atau EXPORTED (belum konfirmasi upload) tetap dijaga aman.
+     */
+    suspend fun cleanupUploadedLocalPhotos(): Pair<Int, Long> = withContext(Dispatchers.IO) {
+        val allRecords = dao.getAllPhotoSyncRecordsSync()
+        val pendingOrExportedPaths = allRecords
+            .filter { it.syncState != "UPLOADED" && it.syncState != "UPLOADED_CLEANED" }
+            .map { it.localPath }
+            .toSet()
+
+        val uploadedRecords = allRecords.filter { it.syncState == "UPLOADED" }
+        var deletedCount = 0
+        var freedBytes = 0L
+        val cleanedKeys = mutableListOf<String>()
+
+        for (record in uploadedRecords) {
+            if (record.localPath in pendingOrExportedPaths) continue
+            val file = File(record.localPath)
+            if (file.exists() && file.isFile) {
+                val len = file.length()
+                if (file.delete()) {
+                    deletedCount++
+                    freedBytes += len
+                    cleanedKeys.add(record.recordKey)
+                }
+            } else {
+                cleanedKeys.add(record.recordKey)
+            }
+        }
+
+        if (cleanedKeys.isNotEmpty()) {
+            dao.updatePhotoSyncStatesByKeys(cleanedKeys, "UPLOADED_CLEANED", System.currentTimeMillis())
+        }
+        deletedCount to freedBytes
+    }
+
     fun addExportFile(file: ExportFile) {
         scope.launch {
             dao.insertExportFile(file)
@@ -1362,6 +1441,8 @@ class InventoryRepository(private val context: Context) {
             dao.clearSegments()
             dao.clearPoles()
             dao.clearExportFiles()
+            dao.clearPhotoSyncRecords()
+            dao.clearSegmentJsonSync()
 
             // Re-seed 143 segmen MPO
             seedMpoSegments(forceReload = true)

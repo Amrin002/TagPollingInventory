@@ -26,6 +26,9 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import co.id.lintasarta.tagpollinginventory.data.model.Pole
 import co.id.lintasarta.tagpollinginventory.export.ExportEngine
+import co.id.lintasarta.tagpollinginventory.export.SegmentJsonExportResult
+import co.id.lintasarta.tagpollinginventory.export.SegmentJsonSyncSummary
+import co.id.lintasarta.tagpollinginventory.export.SegmentSyncUiState
 import co.id.lintasarta.tagpollinginventory.network.GDriveUploadResponse
 import co.id.lintasarta.tagpollinginventory.ui.components.NetworkStatusDot
 import co.id.lintasarta.tagpollinginventory.ui.theme.NeutralBackground
@@ -65,6 +68,17 @@ fun ReviewExportSyncScreen(
     var isExportingCsv by remember { mutableStateOf(false) }
     var exportedFileResult by remember { mutableStateOf<File?>(null) }
 
+    val segmentSummaries by viewModel.segmentJsonSummaries.collectAsState()
+    val isExportingJsonFolder by viewModel.isExportingJsonFolder.collectAsState()
+    val jsonExportMessage by viewModel.jsonExportMessage.collectAsState()
+    val sharePointRequestUrl by viewModel.sharePointRequestUrl.collectAsState()
+
+    var forceReexportPhotos by remember { mutableStateOf(false) }
+    var jsonExportResultDialog by remember { mutableStateOf<SegmentJsonExportResult?>(null) }
+    var jsonExportErrorDialog by remember { mutableStateOf<String?>(null) }
+    var segmentToMarkUploaded by remember { mutableStateOf<SegmentJsonSyncSummary?>(null) }
+    var showSharePointConfigDialog by remember { mutableStateOf(false) }
+
     val isUploadingGDrive by viewModel.isUploadingGDrive.collectAsState()
     val gdriveUploadMessage by viewModel.gdriveUploadMessage.collectAsState()
     var gdriveUploadResultDialog by remember { mutableStateOf<GDriveUploadResponse?>(null) }
@@ -74,7 +88,9 @@ fun ReviewExportSyncScreen(
     val totalPolesCount = allPoles.size
     val totalP7Count = allPoles.count { it.assetClass == "pole_7" }
     val totalP9Count = allPoles.count { it.assetClass == "pole_9" || it.assetClass.isBlank() }
-    val photosCount = allPoles.count { !it.photoPath.isNullOrBlank() }
+    val photosCount = allPoles.sumOf { pole ->
+        (pole.photoPaths + listOfNotNull(pole.photoPath)).filter { it.isNotEmpty() }.distinct().size
+    }
     val safetyDeferredCount = allPoles.count { it.isSafetyDeferred }
 
     Scaffold(
@@ -207,7 +223,7 @@ fun ReviewExportSyncScreen(
                 }
             }
 
-            // 2. AKSI EKSPOR & UPLOAD (RESPONSIF & BERSIH)
+            // 2. AKSI EKSPOR JSON SEGMEN + FOTO ASLI (ONEDRIVE / SHAREPOINT)
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -219,36 +235,56 @@ fun ReviewExportSyncScreen(
                         modifier = Modifier.padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "JSON SEGMEN & FOTO TANPA KOMPRESI",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF00695C)
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(4.dp),
+                                color = Color(0xFFE0F2F1)
+                            ) {
+                                Text(
+                                    text = "ID HP: ${viewModel.deviceShortId}",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF00695C),
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+
                         Text(
-                            text = "EKSPOR & CADANGAN DATA",
+                            text = "Output: Downloads/RNIMS/${currentUser.areaLabel.ifBlank { "MPO" }}/<Segmen>/ (${viewModel.buildSegmentJsonFileNamePreview()})",
                             fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF37474F)
+                            fontFamily = FontFamily.Monospace,
+                            color = Color(0xFF455A64)
                         )
 
-                        // TOMBOL UTAMA: UPLOAD GOOGLE DRIVE
                         Button(
                             onClick = {
                                 if (allPoles.isEmpty()) {
-                                    Toast.makeText(context, "Belum ada tiang yang disurvei untuk dikirim.", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, "Belum ada tiang yang disurvei untuk diekspor.", Toast.LENGTH_SHORT).show()
                                     return@Button
                                 }
-                                viewModel.uploadSurveyToGoogleDrive { success, resp, msg ->
-                                    if (success && resp != null) {
-                                        gdriveUploadResultDialog = resp
-                                    } else {
-                                        gdriveUploadErrorDialog = msg
-                                    }
+                                viewModel.exportAllSurveyedSegmentsToJsonFolder(forceReexportPhotos) { _, _, msg ->
+                                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                                 }
                             },
-                            enabled = !isUploadingGDrive && !isExportingKmz && !isExportingCsv,
+                            enabled = !isExportingJsonFolder && !isExportingKmz && !isExportingCsv,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(50.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1B5E20)),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00695C)),
                             shape = RoundedCornerShape(10.dp)
                         ) {
-                            if (isUploadingGDrive) {
+                            if (isExportingJsonFolder) {
                                 CircularProgressIndicator(
                                     color = Color.White,
                                     modifier = Modifier.size(18.dp),
@@ -256,22 +292,85 @@ fun ReviewExportSyncScreen(
                                 )
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Text(
-                                    text = gdriveUploadMessage ?: "Mengunggah KMZ...",
+                                    text = jsonExportMessage ?: "Menyiapkan JSON & foto...",
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 13.sp,
+                                    fontSize = 12.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             } else {
-                                Icon(Icons.Default.CloudUpload, contentDescription = null, modifier = Modifier.size(20.dp))
+                                Icon(Icons.Default.FolderCopy, contentDescription = null, modifier = Modifier.size(20.dp))
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = "Upload KMZ ke Google Drive",
+                                    text = "Ekspor Semua Segmen (JSON + Foto Asli)",
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 14.sp
+                                    fontSize = 13.sp
                                 )
                             }
                         }
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Checkbox(
+                                checked = forceReexportPhotos,
+                                onCheckedChange = { forceReexportPhotos = it }
+                            )
+                            Text(
+                                text = "Paksa salin ulang semua foto (abaikan cache SHA-256)",
+                                fontSize = 11.sp,
+                                color = Color(0xFF455A64)
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    if (sharePointRequestUrl.isBlank()) {
+                                        showSharePointConfigDialog = true
+                                    } else {
+                                        try {
+                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(sharePointRequestUrl)))
+                                        } catch (_: Exception) {
+                                            Toast.makeText(context, "Tidak dapat membuka browser untuk tautan SharePoint.", Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Icon(Icons.Default.OpenInBrowser, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = if (sharePointRequestUrl.isBlank()) "Atur Link SharePoint" else "Buka SharePoint Request Files",
+                                    fontSize = 11.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+
+                            if (sharePointRequestUrl.isNotBlank()) {
+                                OutlinedButton(
+                                    onClick = { showSharePointConfigDialog = true },
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Icon(Icons.Default.Edit, contentDescription = "Edit Link SharePoint", modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        }
+
+                        HorizontalDivider(color = Color(0xFFEEEEEE))
+
+                        Text(
+                            text = "CADANGAN OFFLINE GOOGLE EARTH / EXCEL",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF607D8B)
+                        )
 
                         // DUA TOMBOL EKSPOR LOKAL (KMZ & CSV)
                         Row(
@@ -305,10 +404,10 @@ fun ReviewExportSyncScreen(
                                         }
                                     }
                                 },
-                                enabled = !isUploadingGDrive && !isExportingKmz && !isExportingCsv,
+                                enabled = !isExportingJsonFolder && !isUploadingGDrive && !isExportingKmz && !isExportingCsv,
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(46.dp),
+                                    .height(44.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1565C0)),
                                 shape = RoundedCornerShape(10.dp)
                             ) {
@@ -319,7 +418,7 @@ fun ReviewExportSyncScreen(
                                 } else {
                                     Icon(Icons.Default.Public, contentDescription = null, modifier = Modifier.size(17.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Ekspor KMZ", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                    Text("Ekspor KMZ", fontWeight = FontWeight.Bold, fontSize = 12.sp)
                                 }
                             }
 
@@ -345,11 +444,11 @@ fun ReviewExportSyncScreen(
                                         }
                                     }
                                 },
-                                enabled = !isUploadingGDrive && !isExportingKmz && !isExportingCsv,
+                                enabled = !isExportingJsonFolder && !isUploadingGDrive && !isExportingKmz && !isExportingCsv,
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(46.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00796B)),
+                                    .height(44.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32)),
                                 shape = RoundedCornerShape(10.dp)
                             ) {
                                 if (isExportingCsv) {
@@ -359,11 +458,39 @@ fun ReviewExportSyncScreen(
                                 } else {
                                     Icon(Icons.Default.GridOn, contentDescription = null, modifier = Modifier.size(17.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Ekspor CSV", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                    Text("Ekspor CSV", fontWeight = FontWeight.Bold, fontSize = 12.sp)
                                 }
                             }
                         }
                     }
+                }
+            }
+
+            // 2B. STATUS JSON & DELTA FOTO PER SEGMEN
+            if (segmentSummaries.isNotEmpty()) {
+                item {
+                    Text(
+                        text = "STATUS JSON PER SEGMEN (${segmentSummaries.size})",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF455A64)
+                    )
+                }
+
+                items(segmentSummaries, key = { it.segmentId }) { summary ->
+                    SegmentJsonSyncCard(
+                        summary = summary,
+                        isBusy = isExportingJsonFolder,
+                        onExportSegment = {
+                            viewModel.exportSegmentJsonFolder(summary.segmentId, forceReexportPhotos) { res ->
+                                res.onSuccess { jsonExportResultDialog = it }
+                                    .onFailure { jsonExportErrorDialog = it.message ?: "Gagal ekspor segmen" }
+                            }
+                        },
+                        onMarkUploaded = {
+                            segmentToMarkUploaded = summary
+                        }
+                    )
                 }
             }
 
@@ -429,6 +556,190 @@ fun ReviewExportSyncScreen(
                 }
             }
         }
+    }
+
+    // DIALOG KONFIRMASI TANDAI SUDAH DIUPLOAD (SHAREPOINT / ONEDRIVE)
+    if (segmentToMarkUploaded != null) {
+        val seg = segmentToMarkUploaded!!
+        AlertDialog(
+            onDismissRequest = { segmentToMarkUploaded = null },
+            title = { Text("Tandai Sudah Diupload?", fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    text = "Pastikan seluruh file ${seg.jsonFileName} dan ${seg.totalPhotosCount} foto asli di ${seg.publicRelativeFolder} telah sukses diunggah di halaman SharePoint / OneDrive.",
+                    fontSize = 13.sp
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.markSegmentAsUploadedManual(seg.segmentId) {
+                            Toast.makeText(context, "${seg.segmentId} ditandai sudah diupload", Toast.LENGTH_SHORT).show()
+                        }
+                        segmentToMarkUploaded = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32))
+                ) {
+                    Text("Ya, Sudah Diupload", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { segmentToMarkUploaded = null }) {
+                    Text("Belum")
+                }
+            }
+        )
+    }
+
+    // DIALOG ATUR LINK SHAREPOINT REQUEST FILES
+    if (showSharePointConfigDialog) {
+        var urlInput by remember(sharePointRequestUrl) { mutableStateOf(sharePointRequestUrl) }
+        AlertDialog(
+            onDismissRequest = { showSharePointConfigDialog = false },
+            title = { Text("Link Request Files SharePoint", fontWeight = FontWeight.Bold, fontSize = 16.sp) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Tempel tautan SharePoint Request Files dari atasan/admin. Dapat diubah kapan saja tanpa rebuild APK.",
+                        fontSize = 12.sp,
+                        color = Color(0xFF546E7A)
+                    )
+                    OutlinedTextField(
+                        value = urlInput,
+                        onValueChange = { urlInput = it },
+                        label = { Text("https://...sharepoint.com/...") },
+                        singleLine = false,
+                        maxLines = 3,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.setSharePointRequestUrl(urlInput)
+                        Toast.makeText(context, "Link SharePoint disimpan", Toast.LENGTH_SHORT).show()
+                        showSharePointConfigDialog = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = TelecomPrimary)
+                ) {
+                    Text("Simpan Link", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSharePointConfigDialog = false }) {
+                    Text("Batal")
+                }
+            }
+        )
+    }
+
+    // DIALOG HASIL EKSPOR JSON + FOTO TANPA KOMPRESI
+    if (jsonExportResultDialog != null) {
+        val result = jsonExportResultDialog!!
+        AlertDialog(
+            onDismissRequest = { jsonExportResultDialog = null },
+            icon = {
+                Icon(
+                    imageVector = Icons.Default.CheckCircle,
+                    contentDescription = null,
+                    tint = Color(0xFF00695C),
+                    modifier = Modifier.size(36.dp)
+                )
+            },
+            title = {
+                Text(text = "JSON & Foto Asli Siap", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Snapshot JSON segmen ${result.segmentId} diperbarui dengan ${result.polesCount} tiang.",
+                        fontSize = 12.sp
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = Color(0xFFE0F2F1),
+                        border = BorderStroke(1.dp, Color(0xFFB2DFDB)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(
+                                text = "JSON: ${result.jsonFileName}",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.sp,
+                                fontFamily = FontFamily.Monospace,
+                                color = Color(0xFF004D40)
+                            )
+                            Text(
+                                text = "Folder: ${result.publicRelativeFolder}/",
+                                fontSize = 11.sp,
+                                fontFamily = FontFamily.Monospace,
+                                color = Color(0xFF00695C)
+                            )
+                            Text(
+                                text = "Foto baru disalin (asli): ${result.newPhotosExported} • Dilewati (SHA-256 sama): ${result.skippedUnchangedPhotos}",
+                                fontSize = 11.sp,
+                                color = Color(0xFF263238)
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                if (sharePointRequestUrl.isNotBlank()) {
+                    Button(
+                        onClick = {
+                            try {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(sharePointRequestUrl)))
+                            } catch (_: Exception) {
+                                Toast.makeText(context, "Tidak ada browser untuk membuka tautan", Toast.LENGTH_SHORT).show()
+                            }
+                            jsonExportResultDialog = null
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00695C))
+                    ) {
+                        Text("Buka SharePoint")
+                    }
+                } else {
+                    Button(
+                        onClick = { jsonExportResultDialog = null },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00695C))
+                    ) {
+                        Text("OK")
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { jsonExportResultDialog = null }) {
+                    Text("Tutup")
+                }
+            }
+        )
+    }
+
+    if (jsonExportErrorDialog != null) {
+        AlertDialog(
+            onDismissRequest = { jsonExportErrorDialog = null },
+            icon = {
+                Icon(
+                    imageVector = Icons.Default.ErrorOutline,
+                    contentDescription = null,
+                    tint = Color(0xFFC62828),
+                    modifier = Modifier.size(36.dp)
+                )
+            },
+            title = {
+                Text(text = "Gagal Ekspor JSON Segmen", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            },
+            text = {
+                Text(text = jsonExportErrorDialog ?: "Terjadi kesalahan menulis file ke Downloads.", fontSize = 13.sp)
+            },
+            confirmButton = {
+                Button(onClick = { jsonExportErrorDialog = null }) {
+                    Text("OK")
+                }
+            }
+        )
     }
 
     // DIALOG KONFIRMASI HAPUS TIANG
@@ -759,13 +1070,27 @@ fun PoleReviewItemCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    if (!pole.photoPath.isNullOrEmpty()) {
-                        Icon(
-                            imageVector = Icons.Default.CameraAlt,
-                            contentDescription = "Foto Ada",
-                            tint = Color(0xFF2E7D32),
-                            modifier = Modifier.size(15.dp)
-                        )
+                    val polePhotoCount = (pole.photoPaths + listOfNotNull(pole.photoPath))
+                        .filter { it.isNotEmpty() }
+                        .distinct()
+                        .size
+                    if (polePhotoCount > 0) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Icon(
+                                imageVector = Icons.Default.CameraAlt,
+                                contentDescription = "Foto Ada",
+                                tint = Color(0xFF2E7D32),
+                                modifier = Modifier.size(15.dp)
+                            )
+                            if (polePhotoCount > 1) {
+                                Text(
+                                    text = "$polePhotoCount",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF2E7D32)
+                                )
+                            }
+                        }
                     }
 
                     IconButton(
@@ -805,6 +1130,129 @@ fun PoleReviewItemCard(
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color(0xFFC62828)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun SegmentJsonSyncCard(
+    summary: SegmentJsonSyncSummary,
+    isBusy: Boolean,
+    onExportSegment: () -> Unit,
+    onMarkUploaded: () -> Unit
+) {
+    val (badgeLabel, badgeBg, badgeFg) = when (summary.uiState) {
+        SegmentSyncUiState.NOT_EXPORTED -> Triple("BELUM DIEKSPOR", Color(0xFFFFF3E0), Color(0xFFE65100))
+        SegmentSyncUiState.NEEDS_UPDATE -> Triple("PERLU UPDATE", Color(0xFFFFF8E1), Color(0xFFF57F17))
+        SegmentSyncUiState.EXPORTED_READY -> Triple("SIAP UPLOAD", Color(0xFFE3F2FD), Color(0xFF1565C0))
+        SegmentSyncUiState.UPLOADED_CONFIRMED -> Triple("SUDAH DIUPLOAD", Color(0xFFE8F5E9), Color(0xFF2E7D32))
+    }
+
+    val totalMbText = String.format(Locale.US, "%.1f MB", summary.totalPhotosSizeBytes / (1024.0 * 1024.0))
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = summary.segmentId,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = TelecomPrimary
+                    )
+                    Text(
+                        text = summary.routeLabel,
+                        fontSize = 11.sp,
+                        color = Color(0xFF455A64),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Surface(shape = RoundedCornerShape(6.dp), color = badgeBg) {
+                    Text(
+                        text = badgeLabel,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = badgeFg,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+            }
+
+            Surface(
+                shape = RoundedCornerShape(6.dp),
+                color = Color(0xFFF5F7F8),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = summary.jsonFileName,
+                        fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFF263238)
+                    )
+                    Text(
+                        text = "${summary.polesCount} tiang • ${summary.totalPhotosCount} foto asli ($totalMbText) • ${summary.pendingPhotosCount} baru/belum disalin",
+                        fontSize = 10.sp,
+                        color = Color(0xFF546E7A)
+                    )
+                    if (!summary.lastExportedAtIso.isNullOrBlank()) {
+                        Text(
+                            text = "Terakhir ekspor: ${summary.lastExportedAtIso}",
+                            fontSize = 10.sp,
+                            color = Color(0xFF78909C)
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Button(
+                    onClick = onExportSegment,
+                    enabled = !isBusy,
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00695C)),
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Text(
+                        text = if (summary.lastExportedAtIso == null) "Ekspor JSON + Foto" else "Update JSON + Foto",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                if (summary.lastExportedAtIso != null && summary.uiState != SegmentSyncUiState.UPLOADED_CONFIRMED) {
+                    OutlinedButton(
+                        onClick = onMarkUploaded,
+                        enabled = !isBusy,
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text(
+                            text = "Tandai Diupload",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF2E7D32)
                         )
                     }
                 }

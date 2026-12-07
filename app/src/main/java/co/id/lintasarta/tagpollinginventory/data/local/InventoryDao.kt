@@ -7,8 +7,10 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
 import co.id.lintasarta.tagpollinginventory.data.model.ExportFile
+import co.id.lintasarta.tagpollinginventory.data.model.PhotoSyncRecordEntity
 import co.id.lintasarta.tagpollinginventory.data.model.PoleEntity
 import co.id.lintasarta.tagpollinginventory.data.model.SegmentEntity
+import co.id.lintasarta.tagpollinginventory.data.model.SegmentJsonSyncEntity
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -139,4 +141,42 @@ interface InventoryDao {
 
     @Query("DELETE FROM export_files")
     suspend fun clearExportFiles()
+
+    // --- Photo Sync Records (Pelacakan Foto per SHA-256) ---
+    @Query("SELECT * FROM photo_sync_records ORDER BY updatedAtMs DESC")
+    fun getAllPhotoSyncRecordsFlow(): Flow<List<PhotoSyncRecordEntity>>
+
+    @Query("SELECT * FROM photo_sync_records ORDER BY updatedAtMs DESC")
+    fun getAllPhotoSyncRecordsSync(): List<PhotoSyncRecordEntity>
+
+    @Query("SELECT * FROM photo_sync_records WHERE segmentId = :segmentId")
+    fun getPhotoSyncRecordsBySegmentSync(segmentId: String): List<PhotoSyncRecordEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertPhotoSyncRecords(records: List<PhotoSyncRecordEntity>)
+
+    @Query("UPDATE photo_sync_records SET syncState = :syncState, updatedAtMs = :updatedAtMs WHERE segmentId = :segmentId AND syncState IN ('EXPORTED', 'UPLOADED')")
+    suspend fun markSegmentPhotosSyncState(segmentId: String, syncState: String, updatedAtMs: Long)
+
+    @Query("UPDATE photo_sync_records SET syncState = :syncState, updatedAtMs = :updatedAtMs WHERE recordKey IN (:recordKeys)")
+    suspend fun updatePhotoSyncStatesByKeys(recordKeys: List<String>, syncState: String, updatedAtMs: Long)
+
+    @Query("DELETE FROM photo_sync_records")
+    suspend fun clearPhotoSyncRecords()
+
+    // --- Segment JSON Sync Records ---
+    @Query("SELECT * FROM segment_json_sync ORDER BY updatedAtMs DESC")
+    fun getAllSegmentJsonSyncFlow(): Flow<List<SegmentJsonSyncEntity>>
+
+    @Query("SELECT * FROM segment_json_sync WHERE segmentId = :segmentId LIMIT 1")
+    suspend fun getSegmentJsonSync(segmentId: String): SegmentJsonSyncEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSegmentJsonSync(record: SegmentJsonSyncEntity)
+
+    @Query("UPDATE segment_json_sync SET syncState = :syncState, uploadedAtIso = :uploadedAtIso, updatedAtMs = :updatedAtMs WHERE segmentId = :segmentId")
+    suspend fun markSegmentJsonSyncState(segmentId: String, syncState: String, uploadedAtIso: String?, updatedAtMs: Long)
+
+    @Query("DELETE FROM segment_json_sync")
+    suspend fun clearSegmentJsonSync()
 }

@@ -211,6 +211,7 @@ fun ExportProgressScreen(
                                         ExportFormat.CSV -> "text/csv"
                                         ExportFormat.KML -> "application/vnd.google-earth.kml+xml"
                                         ExportFormat.KMZ -> "application/vnd.google-earth.kmz"
+                                        ExportFormat.JSON -> "application/json"
                                     }
                                     putExtra(Intent.EXTRA_STREAM, uri)
                                     putExtra(Intent.EXTRA_SUBJECT, exportFile.fileName)

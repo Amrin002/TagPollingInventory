@@ -518,7 +518,8 @@ class ExportEngine(
         poles: List<Pole>,
         options: ExportOptions,
         importedRoute: ImportedRoute? = null,
-        surveyorInfo: String? = null
+        surveyorInfo: String? = null,
+        surveyorOverride: SegmentExportSurveyor? = null
     ): ExportFile {
         val filteredPoles = poles.filter { pole ->
             (options.includeCompleted && pole.status == TagStatus.COMPLETED) ||
@@ -531,7 +532,12 @@ class ExportEngine(
         val dateDisplay = SimpleDateFormat("dd MMM yyyy — HH:mm", Locale.US).format(Date())
         val cleanProject = projectName.replace(" ", "_")
         val cleanSegment = segmentName.replace(" ", "_")
-        val fileName = "${cleanProject}_${cleanSegment}_${timestamp}.${format.extension}"
+        val fileName = if (format == ExportFormat.JSON && surveyorOverride != null) {
+            val segId = filteredPoles.firstOrNull()?.segmentId ?: cleanSegment
+            SegmentJsonExporter.buildJsonFileName(segId, surveyorOverride.userSlug, surveyorOverride.deviceShortId)
+        } else {
+            "${cleanProject}_${cleanSegment}_${timestamp}.${format.extension}"
+        }
         val targetFile = File(exportDir, fileName)
 
         when (format) {
@@ -541,6 +547,28 @@ class ExportEngine(
                 targetFile.writeText(kmlText)
             }
             ExportFormat.KMZ -> generateAlpacaMasterKmz(filteredPoles, segmentName, importedRoute, surveyorInfo, targetFile)
+            ExportFormat.JSON -> {
+                val segId = filteredPoles.firstOrNull()?.segmentId ?: cleanSegment
+                val effSurveyor = surveyorOverride ?: SegmentExportSurveyor(
+                    displayName = surveyorInfo ?: "Field Surveyor",
+                    username = "surveyor",
+                    userSlug = "surveyor",
+                    email = "",
+                    deviceModel = "Android Device",
+                    deviceShortId = "loc0",
+                    areaId = 18,
+                    areaCode = "MPO",
+                    areaName = "MALUKU PAPUA OPERATION"
+                )
+                val pkg = SegmentJsonExporter.buildSegmentExportPackage(
+                    segment = null,
+                    segmentId = segId,
+                    poles = filteredPoles,
+                    surveyor = effSurveyor,
+                    existingRecordsByKey = emptyMap()
+                )
+                targetFile.writeText(pkg.jsonContent)
+            }
         }
 
         return ExportFile(

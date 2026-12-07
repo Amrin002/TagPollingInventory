@@ -12,6 +12,12 @@ import co.id.lintasarta.tagpollinginventory.data.model.*
 import co.id.lintasarta.tagpollinginventory.data.repository.InventoryRepository
 import co.id.lintasarta.tagpollinginventory.data.repository.RouteRepository
 import co.id.lintasarta.tagpollinginventory.export.ExportEngine
+import co.id.lintasarta.tagpollinginventory.export.PublicDownloadsExporter
+import co.id.lintasarta.tagpollinginventory.export.SegmentExportSurveyor
+import co.id.lintasarta.tagpollinginventory.export.SegmentJsonExportResult
+import co.id.lintasarta.tagpollinginventory.export.SegmentJsonExporter
+import co.id.lintasarta.tagpollinginventory.export.SegmentJsonSyncSummary
+import co.id.lintasarta.tagpollinginventory.camera.calculateFileSha256
 import co.id.lintasarta.tagpollinginventory.location.LocationData
 import co.id.lintasarta.tagpollinginventory.location.LocationProvider
 import co.id.lintasarta.tagpollinginventory.data.auth.UserSession
@@ -114,6 +120,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val targetPoleId = repository.targetPoleId
     val poles = repository.poles
     val exportFiles = repository.exportFiles
+    val photoSyncRecords = repository.photoSyncRecords
+    val segmentJsonSyncs = repository.segmentJsonSyncs
     val currentDraftPole = repository.currentDraftPole
 
     private val _selectedPoleDetailId = MutableStateFlow<String?>(null)
@@ -217,6 +225,101 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _gdriveUploadMessage = MutableStateFlow<String?>(null)
     val gdriveUploadMessage: StateFlow<String?> = _gdriveUploadMessage.asStateFlow()
 
+    // Segment JSON & OneDrive/SharePoint Sync State
+    private val _sharePointRequestUrl = MutableStateFlow(userSessionManager.getSharePointRequestUrl())
+    val sharePointRequestUrl: StateFlow<String> = _sharePointRequestUrl.asStateFlow()
+
+    fun setSharePointRequestUrl(url: String) {
+        val clean = url.trim()
+        userSessionManager.setSharePointRequestUrl(clean)
+        _sharePointRequestUrl.value = clean
+    }
+
+    private val _wifiOnlyPhotoUpload = MutableStateFlow(userSessionManager.isWifiOnlyPhotoUpload())
+    val wifiOnlyPhotoUpload: StateFlow<Boolean> = _wifiOnlyPhotoUpload.asStateFlow()
+
+    fun setWifiOnlyPhotoUpload(enabled: Boolean) {
+        userSessionManager.setWifiOnlyPhotoUpload(enabled)
+        _wifiOnlyPhotoUpload.value = enabled
+    }
+
+    val deviceShortId: String = userSessionManager.getDeviceShortId()
+
+    private val _isExportingJsonFolder = MutableStateFlow(false)
+    val isExportingJsonFolder: StateFlow<Boolean> = _isExportingJsonFolder.asStateFlow()
+
+    private val _jsonExportMessage = MutableStateFlow<String?>(null)
+    val jsonExportMessage: StateFlow<String?> = _jsonExportMessage.asStateFlow()
+
+    private val _segmentJsonSummaries = MutableStateFlow<List<SegmentJsonSyncSummary>>(emptyList())
+    val segmentJsonSummaries: StateFlow<List<SegmentJsonSyncSummary>> = _segmentJsonSummaries.asStateFlow()
+
+    private val _localPhotoStorageStats = MutableStateFlow(0 to 0L)
+    val localPhotoStorageStats: StateFlow<Pair<Int, Long>> = _localPhotoStorageStats.asStateFlow()
+
+    private val _summaryRefreshTick = MutableStateFlow(0L)
+    private val photoMetaCache = java.util.concurrent.ConcurrentHashMap<String, Triple<Long, String, String>>()
+
+    fun getUserFileSlug(): String = userSessionManager.getUserFileSlug()
+
+    fun buildSegmentJsonFileNamePreview(segmentId: String = "SEG-XXXX"): String {
+        return SegmentJsonExporter.buildJsonFileName(
+            segmentId = segmentId,
+            userSlug = userSessionManager.getUserFileSlug(),
+            deviceShortId = deviceShortId
+        )
+    }
+
+    private fun resolvePhotoMetaCached(file: File): Pair<String, String> {
+        val mtime = file.lastModified()
+        val key = file.absolutePath
+        val cached = photoMetaCache[key]
+        if (cached != null && cached.first == mtime && cached.second.isNotEmpty()) {
+            return cached.second to cached.third
+        }
+        val sha = calculateFileSha256(file)
+        val res = SegmentJsonExporter.readImageResolutionNoDecode(file)
+        if (sha.isNotEmpty()) {
+            photoMetaCache[key] = Triple(mtime, sha, res)
+        }
+        return sha to res
+    }
+
+    private fun buildCurrentSurveyorMeta(): SegmentExportSurveyor {
+        val session = currentUser.value
+        val currentArea = availableAreas.find { it.areaId == session.areaId }
+        val appVer = try {
+            getApplication<Application>().packageManager
+                .getPackageInfo(getApplication<Application>().packageName, 0).versionName ?: "1.0"
+        } catch (_: Exception) {
+            "1.0"
+        }
+        return SegmentExportSurveyor(
+            displayName = session.displayName.ifBlank { "Field Surveyor" },
+            username = session.username.ifBlank { "surveyor" },
+            userSlug = userSessionManager.getUserFileSlug(),
+            email = session.email,
+            deviceModel = getDeviceModel(),
+            deviceShortId = deviceShortId,
+            areaId = session.areaId,
+            areaCode = currentArea?.code?.ifBlank { session.areaLabel } ?: session.areaLabel.ifBlank { "MPO" },
+            areaName = currentArea?.name?.ifBlank { "MALUKU PAPUA OPERATION" } ?: "MALUKU PAPUA OPERATION",
+            appVersion = appVer
+        )
+    }
+
+    fun refreshLocalPhotoStorageStats() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val photosDir = File(getApplication<Application>().filesDir, "photos")
+            if (!photosDir.exists()) {
+                _localPhotoStorageStats.value = 0 to 0L
+                return@launch
+            }
+            val files = photosDir.listFiles()?.filter { it.isFile && it.length() > 0L }.orEmpty()
+            _localPhotoStorageStats.value = files.size to files.sumOf { it.length() }
+        }
+    }
+
     fun testGDriveWebhook(onResult: (Boolean, String) -> Unit) {
         viewModelScope.launch {
             val startTime = System.currentTimeMillis()
@@ -295,6 +398,91 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
+
+        // Hitung ringkasan JSON + status foto delta per segmen di IO thread
+        viewModelScope.launch {
+            combine(
+                poles,
+                project,
+                photoSyncRecords,
+                segmentJsonSyncs,
+                currentUser,
+                _summaryRefreshTick
+            ) { values ->
+                @Suppress("UNCHECKED_CAST")
+                val polesMap = values[0] as Map<String, Pole>
+                val proj = values[1] as Project
+                @Suppress("UNCHECKED_CAST")
+                val photoRecs = values[2] as List<PhotoSyncRecordEntity>
+                @Suppress("UNCHECKED_CAST")
+                val jsonSyncMap = values[3] as Map<String, SegmentJsonSyncEntity>
+                @Suppress("UNCHECKED_CAST")
+                computeAllSegmentSummaries(polesMap, proj, photoRecs, jsonSyncMap)
+            }.flowOn(Dispatchers.IO).collect { summaries ->
+                _segmentJsonSummaries.value = summaries
+                refreshLocalPhotoStorageStats()
+            }
+        }
+    }
+
+    private fun computeAllSegmentSummaries(
+        polesMap: Map<String, Pole>,
+        proj: Project,
+        photoRecs: List<PhotoSyncRecordEntity>,
+        jsonSyncMap: Map<String, SegmentJsonSyncEntity>
+    ): List<SegmentJsonSyncSummary> {
+        val groupedBySeg = polesMap.values
+            .filter {
+                it.status == TagStatus.COMPLETED ||
+                    it.status == TagStatus.CONFLICT ||
+                    it.status == TagStatus.MISSING ||
+                    it.capturedTimestamp.isNotBlank() ||
+                    !it.photoPath.isNullOrBlank() ||
+                    it.photoPaths.any { path -> path.isNotEmpty() }
+            }
+            .groupBy { it.segmentId }
+
+        if (groupedBySeg.isEmpty()) return emptyList()
+
+        val segmentById = proj.segments.associateBy { it.id }
+        val recsByKey = photoRecs.associateBy { it.recordKey }
+        val surveyor = buildCurrentSurveyorMeta()
+        val appCtx = getApplication<Application>()
+
+        return groupedBySeg.entries.map { (segId, segPoles) ->
+            val seg = segmentById[segId]
+            val segAreaCode = seg?.areaId?.let { aid ->
+                availableAreas.find { it.areaId == aid }?.code
+            } ?: surveyor.areaCode
+            val effectiveSurveyor = surveyor.copy(areaCode = segAreaCode)
+            val publicImagesFolder = "${SegmentJsonExporter.buildPublicRelativeFolder(segAreaCode, segId)}/images"
+            SegmentJsonExporter.buildSegmentSyncSummary(
+                segmentId = segId,
+                segment = seg,
+                poles = segPoles,
+                surveyor = effectiveSurveyor,
+                existingJsonSync = jsonSyncMap[segId],
+                existingRecordsByKey = recsByKey,
+                publicFileExists = { rec ->
+                    PublicDownloadsExporter.doesPublicFileExist(
+                        context = appCtx,
+                        uriString = rec.publicUri,
+                        relativeFolder = publicImagesFolder,
+                        fileName = rec.fileName
+                    )
+                },
+                resolvePhotoMeta = ::resolvePhotoMetaCached
+            )
+        }.sortedWith(
+            compareBy<SegmentJsonSyncSummary> {
+                when (it.uiState) {
+                    co.id.lintasarta.tagpollinginventory.export.SegmentSyncUiState.NOT_EXPORTED -> 0
+                    co.id.lintasarta.tagpollinginventory.export.SegmentSyncUiState.NEEDS_UPDATE -> 1
+                    co.id.lintasarta.tagpollinginventory.export.SegmentSyncUiState.EXPORTED_READY -> 2
+                    co.id.lintasarta.tagpollinginventory.export.SegmentSyncUiState.UPLOADED_CONFIRMED -> 3
+                }
+            }.thenBy { it.segmentId }
+        )
     }
 
     fun switchTab(tab: AppTab) {
@@ -1272,23 +1460,276 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _exportOptions.value = options
     }
 
+    fun exportSegmentJsonFolder(
+        segmentId: String,
+        forceReexportAllPhotos: Boolean = false,
+        onComplete: (Result<SegmentJsonExportResult>) -> Unit = {}
+    ) {
+        if (_isExportingJsonFolder.value) return
+        viewModelScope.launch {
+            _isExportingJsonFolder.value = true
+            _jsonExportMessage.value = "Menyiapkan JSON segmen $segmentId..."
+            val result = performSegmentJsonExport(
+                segmentId = segmentId,
+                polesInSegment = poles.value.values.filter { it.segmentId == segmentId },
+                forceReexportAllPhotos = forceReexportAllPhotos
+            )
+            result.onSuccess { res ->
+                _jsonExportMessage.value =
+                    "JSON ${res.jsonFileName} selesai (${res.newPhotosExported} foto baru, ${res.skippedUnchangedPhotos} foto dilewati)"
+            }.onFailure { err ->
+                _jsonExportMessage.value = "Gagal ekspor JSON: ${err.message ?: "Error"}"
+            }
+            _isExportingJsonFolder.value = false
+            onComplete(result)
+        }
+    }
+
+    fun exportAllSurveyedSegmentsToJsonFolder(
+        forceReexportAllPhotos: Boolean = false,
+        onComplete: (Int, Int, String) -> Unit = { _, _, _ -> }
+    ) {
+        if (_isExportingJsonFolder.value) return
+        viewModelScope.launch {
+            val grouped = poles.value.values
+                .filter {
+                    it.status == TagStatus.COMPLETED ||
+                        it.status == TagStatus.CONFLICT ||
+                        it.status == TagStatus.MISSING ||
+                        it.capturedTimestamp.isNotBlank() ||
+                        !it.photoPath.isNullOrBlank() ||
+                        it.photoPaths.any { p -> p.isNotEmpty() }
+                }
+                .groupBy { it.segmentId }
+
+            if (grouped.isEmpty()) {
+                val msg = "Belum ada segmen berisikan data survei untuk diekspor."
+                _jsonExportMessage.value = msg
+                onComplete(0, 0, msg)
+                return@launch
+            }
+
+            _isExportingJsonFolder.value = true
+            var segSuccess = 0
+            var totalNewPhotos = 0
+            var totalSkippedPhotos = 0
+            var totalFailedPhotos = 0
+            var firstError: String? = null
+
+            for ((index, entry) in grouped.entries.withIndex()) {
+                val segId = entry.key
+                _jsonExportMessage.value = "Mengekspor segmen ${index + 1}/${grouped.size}: $segId..."
+                val res = performSegmentJsonExport(
+                    segmentId = segId,
+                    polesInSegment = entry.value,
+                    forceReexportAllPhotos = forceReexportAllPhotos
+                )
+                res.onSuccess { r ->
+                    segSuccess++
+                    totalNewPhotos += r.newPhotosExported
+                    totalSkippedPhotos += r.skippedUnchangedPhotos
+                    totalFailedPhotos += r.failedPhotosCount
+                }.onFailure { err ->
+                    if (firstError == null) firstError = err.message
+                }
+            }
+
+            _isExportingJsonFolder.value = false
+            val summaryMsg = if (firstError == null) {
+                "Selesai $segSuccess segmen di Downloads/RNIMS (${totalNewPhotos} foto baru tanpa kompresi, $totalSkippedPhotos foto lama dilewati)"
+            } else {
+                "Diekspor $segSuccess/${grouped.size} segmen. Kendala: $firstError"
+            }
+            _jsonExportMessage.value = summaryMsg
+            onComplete(segSuccess, totalNewPhotos, summaryMsg)
+        }
+    }
+
+    fun markSegmentAsUploadedManual(
+        segmentId: String,
+        onComplete: (String) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val uploadedAtIso = SegmentJsonExporter.currentIsoTimestamp()
+            repository.markSegmentJsonAndPhotosUploaded(segmentId, uploadedAtIso)
+            repository.markPolesAsSynced(
+                poles.value.values.filter { it.segmentId == segmentId }.map { it.id }
+            )
+            _summaryRefreshTick.value++
+            onComplete(uploadedAtIso)
+        }
+    }
+
+    fun cleanupUploadedLocalPhotos(onComplete: (Int, Long) -> Unit = { _, _ -> }) {
+        viewModelScope.launch {
+            val (deletedCount, freedBytes) = repository.cleanupUploadedLocalPhotos()
+            _summaryRefreshTick.value++
+            refreshLocalPhotoStorageStats()
+            onComplete(deletedCount, freedBytes)
+        }
+    }
+
+    private suspend fun performSegmentJsonExport(
+        segmentId: String,
+        polesInSegment: List<Pole>,
+        forceReexportAllPhotos: Boolean
+    ): Result<SegmentJsonExportResult> = withContext(Dispatchers.IO) {
+        if (polesInSegment.isEmpty()) {
+            return@withContext Result.failure(IllegalStateException("Tidak ada data tiang pada segmen $segmentId"))
+        }
+        val appCtx = getApplication<Application>()
+        val segment = project.value.segments.find { it.id == segmentId }
+            ?: repository.dao.getSegmentById(segmentId)
+        val surveyor = buildCurrentSurveyorMeta()
+        val segAreaCode = segment?.areaId?.let { aid ->
+            availableAreas.find { it.areaId == aid }?.code
+        } ?: surveyor.areaCode
+        val effectiveSurveyor = surveyor.copy(areaCode = segAreaCode)
+
+        val existingRecords = repository.getPhotoSyncRecordsForSegment(segmentId).associateBy { it.recordKey }
+        val publicImagesFolder = "${SegmentJsonExporter.buildPublicRelativeFolder(segAreaCode, segmentId)}/images"
+
+        val pkg = SegmentJsonExporter.buildSegmentExportPackage(
+            segment = segment,
+            segmentId = segmentId,
+            poles = polesInSegment,
+            surveyor = effectiveSurveyor,
+            existingRecordsByKey = existingRecords,
+            forceReexportAll = forceReexportAllPhotos,
+            publicFileExists = { rec ->
+                PublicDownloadsExporter.doesPublicFileExist(
+                    context = appCtx,
+                    uriString = rec.publicUri,
+                    relativeFolder = publicImagesFolder,
+                    fileName = rec.fileName
+                )
+            },
+            resolvePhotoMeta = ::resolvePhotoMetaCached
+        )
+
+        // 1. Utamakan JSON terlebih dahulu (selalu timpa versi lama segmen+user+HP ini)
+        val jsonWriteRes = PublicDownloadsExporter.writeJsonOverwrite(
+            context = appCtx,
+            relativeFolder = pkg.publicRelativeFolder,
+            fileName = pkg.jsonFileName,
+            jsonContent = pkg.jsonContent
+        )
+        val jsonUri = jsonWriteRes.getOrElse { err ->
+            return@withContext Result.failure(err)
+        }
+
+        // 2. Salin hanya foto baru atau berubah (SHA-256) secara biner 1:1 tanpa kompresi
+        val nowMs = System.currentTimeMillis()
+        val updatedPhotoRecords = mutableListOf<PhotoSyncRecordEntity>()
+        var copiedCount = 0
+        var failedCount = 0
+
+        for (skippedAsset in pkg.photoDelta.skippedUnchanged) {
+            val prev = existingRecords[skippedAsset.recordKey]
+            if (prev != null) {
+                updatedPhotoRecords.add(prev.copy(updatedAtMs = nowMs))
+            }
+        }
+
+        for ((idx, asset) in pkg.photoDelta.toExport.withIndex()) {
+            _jsonExportMessage.value = "Menyalin foto asli ${idx + 1}/${pkg.photoDelta.toExport.size}: ${asset.fileName}"
+            val copyRes = PublicDownloadsExporter.copyPhotoRawOverwrite(
+                context = appCtx,
+                relativeFolder = pkg.publicImagesRelativeFolder,
+                fileName = asset.fileName,
+                sourceFile = asset.localFile
+            )
+            if (copyRes.isSuccess) {
+                copiedCount++
+                updatedPhotoRecords.add(
+                    PhotoSyncRecordEntity(
+                        recordKey = asset.recordKey,
+                        segmentId = segmentId,
+                        poleId = asset.poleId,
+                        fileName = asset.fileName,
+                        localPath = asset.localFile.absolutePath,
+                        photoSha256 = asset.sha256,
+                        fileSizeBytes = asset.fileSizeBytes,
+                        resolution = asset.resolution,
+                        syncState = "EXPORTED",
+                        publicUri = copyRes.getOrNull()?.toString(),
+                        publicRelativePath = "${pkg.publicImagesRelativeFolder}/${asset.fileName}",
+                        lastError = null,
+                        updatedAtMs = nowMs
+                    )
+                )
+            } else {
+                failedCount++
+                updatedPhotoRecords.add(
+                    PhotoSyncRecordEntity(
+                        recordKey = asset.recordKey,
+                        segmentId = segmentId,
+                        poleId = asset.poleId,
+                        fileName = asset.fileName,
+                        localPath = asset.localFile.absolutePath,
+                        photoSha256 = asset.sha256,
+                        fileSizeBytes = asset.fileSizeBytes,
+                        resolution = asset.resolution,
+                        syncState = "FAILED",
+                        publicUri = existingRecords[asset.recordKey]?.publicUri,
+                        publicRelativePath = "${pkg.publicImagesRelativeFolder}/${asset.fileName}",
+                        lastError = copyRes.exceptionOrNull()?.message,
+                        updatedAtMs = nowMs
+                    )
+                )
+            }
+        }
+
+        val segmentSyncRecord = SegmentJsonSyncEntity(
+            segmentId = segmentId,
+            areaCode = segAreaCode,
+            jsonFileName = pkg.jsonFileName,
+            publicFolderPath = pkg.publicRelativeFolder,
+            publicUri = jsonUri.toString(),
+            totalPoles = pkg.polesCount,
+            totalPhotos = pkg.totalPhotosCount,
+            exportedPhotosCount = pkg.photoDelta.skippedUnchanged.size + copiedCount,
+            snapshotSha256 = pkg.snapshotSha256,
+            exportedAtIso = pkg.exportedAtIso,
+            syncState = if (failedCount == 0) "EXPORTED" else "PENDING",
+            uploadedAtIso = null,
+            updatedAtMs = nowMs
+        )
+        repository.saveSegmentExportTracking(segmentSyncRecord, updatedPhotoRecords)
+        _summaryRefreshTick.value++
+
+        Result.success(
+            SegmentJsonExportResult(
+                segmentId = segmentId,
+                jsonFileName = pkg.jsonFileName,
+                publicRelativeFolder = pkg.publicRelativeFolder,
+                polesCount = pkg.polesCount,
+                totalPhotosCount = pkg.totalPhotosCount,
+                newPhotosExported = copiedCount,
+                skippedUnchangedPhotos = pkg.photoDelta.skippedUnchanged.size,
+                failedPhotosCount = failedCount,
+                exportedAtIso = pkg.exportedAtIso,
+                jsonUriString = jsonUri.toString()
+            )
+        )
+    }
+
     fun startGeneratingExport() {
         navigateTo(ScreenFlow.EXPORT_PROGRESS)
         _isExporting.value = true
         _exportProgressStep.value = 1
 
         viewModelScope.launch {
-            delay(400)
+            delay(300)
             _exportProgressStep.value = 2 // Generate attributes
-            delay(500)
+            delay(300)
             _exportProgressStep.value = 3 // Package photos
-            delay(500)
-            _exportProgressStep.value = 4 // Create file
-            delay(400)
+            delay(300)
 
             val currentProj = project.value
             val segId = selectedSegmentId.value
-            val activeSeg = currentProj.segments.find { it.id == segId } ?: currentProj.segments.first()
+            val activeSeg = currentProj.segments.find { it.id == segId } ?: currentProj.segments.firstOrNull()
+            val segName = activeSeg?.name ?: segId
             val allPoles = poles.value.values.toList()
 
             val targetPoles = when (_exportOptions.value.scope) {
@@ -1297,15 +1738,38 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 ExportScope.ALL_LOCAL_DATA -> allPoles
             }
 
-            val resultFile = exportEngine.generateExport(
-                projectName = currentProj.name,
-                segmentName = activeSeg.name,
-                format = _selectedExportFormat.value,
-                poles = targetPoles,
-                options = _exportOptions.value,
-                importedRoute = activeRoute.value
-            )
+            if (_selectedExportFormat.value == ExportFormat.JSON) {
+                val bySeg = targetPoles.groupBy { it.segmentId }
+                if (bySeg.isNotEmpty()) {
+                    withContext(Dispatchers.IO) {
+                        for ((sId, sPoles) in bySeg) {
+                            performSegmentJsonExport(
+                                segmentId = sId,
+                                polesInSegment = sPoles,
+                                forceReexportAllPhotos = false
+                            )
+                        }
+                    }
+                }
+            }
 
+            val surveyorInfo = "Di-tag oleh : ${currentUser.value.displayName.ifBlank { "Field Surveyor" }} (${getDeviceModel()})"
+            val surveyorMeta = buildCurrentSurveyorMeta()
+            val resultFile = withContext(Dispatchers.IO) {
+                exportEngine.generateExport(
+                    projectName = currentProj.name,
+                    segmentName = segName,
+                    format = _selectedExportFormat.value,
+                    poles = targetPoles,
+                    options = _exportOptions.value,
+                    importedRoute = activeRoute.value,
+                    surveyorInfo = surveyorInfo,
+                    surveyorOverride = surveyorMeta
+                )
+            }
+
+            _exportProgressStep.value = 4 // Create file
+            delay(200)
             repository.addExportFile(resultFile)
             _lastGeneratedExport.value = resultFile
             _isExporting.value = false

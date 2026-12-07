@@ -86,6 +86,8 @@ class PoleModelAndStateTest {
         assertEquals("kml", ExportFormat.KML.extension)
         assertEquals("KMZ", ExportFormat.KMZ.displayName)
         assertEquals("kmz", ExportFormat.KMZ.extension)
+        assertEquals("JSON", ExportFormat.JSON.displayName)
+        assertEquals("json", ExportFormat.JSON.extension)
     }
 
     @Test

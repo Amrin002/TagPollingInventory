@@ -218,4 +218,54 @@ class UserSessionManager(private val context: Context) {
     fun setGDriveWebhookUrl(url: String) {
         prefs.edit().putString("gdrive_webhook_url", url.trim()).apply()
     }
+
+    /**
+     * ID permanen 4-karakter per instalasi HP agar nama file JSON segmen
+     * (<SegmentId>_<userSlug>_<deviceShortId>.json) tidak bentrok antar HP
+     * meski sama-sama memakai mode offline default, namun stabil untuk overwrite di HP ini.
+     */
+    fun getDeviceShortId(): String {
+        val existing = prefs.getString("device_short_id", null)
+        if (!existing.isNullOrBlank() && existing.length == 4) {
+            return existing
+        }
+        val generated = java.util.UUID.randomUUID().toString().replace("-", "").take(4).lowercase(Locale.ROOT)
+        prefs.edit().putString("device_short_id", generated).apply()
+        return generated
+    }
+
+    fun getUserFileSlug(): String {
+        val session = _currentSession.value
+        val candidate = session.username
+            .takeIf { it.isNotBlank() }
+            ?: session.displayName.ifBlank { "surveyor" }
+        return sanitizeSlug(candidate)
+    }
+
+    fun getSharePointRequestUrl(): String {
+        return prefs.getString("sharepoint_request_url", "")?.trim().orEmpty()
+    }
+
+    fun setSharePointRequestUrl(url: String) {
+        prefs.edit().putString("sharepoint_request_url", url.trim()).apply()
+    }
+
+    fun isWifiOnlyPhotoUpload(): Boolean {
+        return prefs.getBoolean("wifi_only_photo_upload", false)
+    }
+
+    fun setWifiOnlyPhotoUpload(wifiOnly: Boolean) {
+        prefs.edit().putBoolean("wifi_only_photo_upload", wifiOnly).apply()
+    }
+
+    companion object {
+        fun sanitizeSlug(raw: String): String {
+            val cleaned = raw.trim()
+                .lowercase(Locale.ROOT)
+                .replace(Regex("[^a-z0-9_]+"), "_")
+                .replace(Regex("_+"), "_")
+                .trim('_')
+            return cleaned.ifBlank { "surveyor" }.take(24)
+        }
+    }
 }

@@ -83,7 +83,8 @@ enum class SegmentStatus(val displayName: String) {
 enum class ExportFormat(val displayName: String, val extension: String) {
     CSV("CSV", "csv"),
     KML("KML", "kml"),
-    KMZ("KMZ", "kmz")
+    KMZ("KMZ", "kmz"),
+    JSON("JSON", "json")
 }
 
 /**
@@ -294,4 +295,45 @@ data class ExportOptions(
     val includeNotes: Boolean = true,
     val includePhotos: Boolean = true,
     val includePhotoReferences: Boolean = true
+)
+
+/**
+ * Status pelacakan ekspor/upload per file foto asli berdasarkan SHA-256.
+ * Memungkinkan upload ulang segmen hanya menyalin/mengirim foto baru atau berubah.
+ */
+@Entity(tableName = "photo_sync_records")
+data class PhotoSyncRecordEntity(
+    @PrimaryKey val recordKey: String, // "$segmentId::$poleId::$fileName"
+    val segmentId: String,
+    val poleId: String,
+    val fileName: String,
+    val localPath: String,
+    val photoSha256: String,
+    val fileSizeBytes: Long = 0L,
+    val resolution: String = "",
+    val syncState: String = "PENDING", // PENDING, EXPORTED, UPLOADED, FAILED
+    val publicUri: String? = null,
+    val publicRelativePath: String? = null,
+    val lastError: String? = null,
+    val updatedAtMs: Long = 0L
+)
+
+/**
+ * Status snapshot file JSON per segmen pada perangkat ini.
+ */
+@Entity(tableName = "segment_json_sync")
+data class SegmentJsonSyncEntity(
+    @PrimaryKey val segmentId: String,
+    val areaCode: String,
+    val jsonFileName: String,
+    val publicFolderPath: String,
+    val publicUri: String? = null,
+    val totalPoles: Int = 0,
+    val totalPhotos: Int = 0,
+    val exportedPhotosCount: Int = 0,
+    val snapshotSha256: String = "",
+    val exportedAtIso: String = "",
+    val syncState: String = "PENDING", // PENDING, EXPORTED, UPLOADED
+    val uploadedAtIso: String? = null,
+    val updatedAtMs: Long = 0L
 )
