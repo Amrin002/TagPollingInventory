@@ -163,4 +163,51 @@ class GDriveKmzUploadTest {
         assertEquals(1, singleBatches.size)
         assertEquals("SURVEY_MPO_SINGLE.kmz", singleBatches[0].file.name)
     }
+
+    @Test
+    fun testStreamingJsonAndRawImageEnvelopeMetadata() {
+        val gson = Gson()
+        val mapType = object : TypeToken<Map<String, Any>>() {}.type
+
+        val jsonFile = File(tempFolder.root, "SEG-2843_amrin_7a9c.json").apply {
+            writeText("""{"segment_id":"SEG-2843"}""", Charsets.UTF_8)
+        }
+        val (jsonPrefix, jsonSuffix) = RnimsApiClient.buildFileUploadJsonEnvelope(
+            areaId = 18,
+            areaName = "MPO",
+            segmentName = "SEGMENT_2843 (SEG-2843)",
+            fileName = jsonFile.name,
+            poleCount = 6,
+            surveyor = "Amrin",
+            mimeType = "application/json",
+            subFolder = "",
+            overwrite = true
+        )
+        val jsonBaos = ByteArrayOutputStream()
+        RnimsApiClient.writeKmzUploadJsonPayload(jsonBaos, jsonPrefix, jsonSuffix, jsonFile)
+        val jsonParsed: Map<String, Any> = gson.fromJson(String(jsonBaos.toByteArray(), Charsets.UTF_8), mapType)
+        assertEquals("application/json", jsonParsed["mime_type"])
+        assertEquals("", jsonParsed["sub_folder"])
+        assertEquals(true, jsonParsed["overwrite"])
+
+        val rawPhoto = ByteArray(1024) { (it % 251).toByte() }
+        val jpgFile = File(tempFolder.root, "photo_PL_0001.jpg").apply { writeBytes(rawPhoto) }
+        val (imgPrefix, imgSuffix) = RnimsApiClient.buildFileUploadJsonEnvelope(
+            areaId = 18,
+            areaName = "MPO",
+            segmentName = "SEGMENT_2843 (SEG-2843)",
+            fileName = jpgFile.name,
+            poleCount = 6,
+            surveyor = "Amrin",
+            mimeType = "image/jpeg",
+            subFolder = "images",
+            overwrite = true
+        )
+        val imgBaos = ByteArrayOutputStream()
+        RnimsApiClient.writeKmzUploadJsonPayload(imgBaos, imgPrefix, imgSuffix, jpgFile)
+        val imgParsed: Map<String, Any> = gson.fromJson(String(imgBaos.toByteArray(), Charsets.UTF_8), mapType)
+        assertEquals("image/jpeg", imgParsed["mime_type"])
+        assertEquals("images", imgParsed["sub_folder"])
+        assertArrayEquals(rawPhoto, Base64.getDecoder().decode(imgParsed["file_base64"] as String))
+    }
 }

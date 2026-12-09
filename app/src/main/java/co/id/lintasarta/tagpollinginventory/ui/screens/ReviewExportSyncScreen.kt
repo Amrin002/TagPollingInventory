@@ -267,6 +267,53 @@ fun ReviewExportSyncScreen(
                             color = Color(0xFF455A64)
                         )
 
+                        // TOMBOL UTAMA: UPLOAD JSON + FOTO ASLI KE GOOGLE DRIVE
+                        Button(
+                            onClick = {
+                                if (allPoles.isEmpty()) {
+                                    Toast.makeText(context, "Belum ada tiang yang disurvei untuk dikirim.", Toast.LENGTH_SHORT).show()
+                                    return@Button
+                                }
+                                viewModel.uploadAllSurveyedSegmentsToGoogleDrive(forceReexportPhotos) { success, resp, msg ->
+                                    if (success && resp != null) {
+                                        gdriveUploadResultDialog = resp
+                                    } else {
+                                        gdriveUploadErrorDialog = msg
+                                    }
+                                }
+                            },
+                            enabled = !isUploadingGDrive && !isExportingJsonFolder && !isExportingKmz && !isExportingCsv,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(50.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1B5E20)),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            if (isUploadingGDrive) {
+                                CircularProgressIndicator(
+                                    color = Color.White,
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Text(
+                                    text = gdriveUploadMessage ?: "Mengunggah JSON & foto...",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            } else {
+                                Icon(Icons.Default.CloudUpload, contentDescription = null, modifier = Modifier.size(20.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "Upload JSON + Foto ke Google Drive",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp
+                                )
+                            }
+                        }
+
                         Button(
                             onClick = {
                                 if (allPoles.isEmpty()) {
@@ -277,7 +324,7 @@ fun ReviewExportSyncScreen(
                                     Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                                 }
                             },
-                            enabled = !isExportingJsonFolder && !isExportingKmz && !isExportingCsv,
+                            enabled = !isUploadingGDrive && !isExportingJsonFolder && !isExportingKmz && !isExportingCsv,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(50.dp),
@@ -480,7 +527,16 @@ fun ReviewExportSyncScreen(
                 items(segmentSummaries, key = { it.segmentId }) { summary ->
                     SegmentJsonSyncCard(
                         summary = summary,
-                        isBusy = isExportingJsonFolder,
+                        isBusy = isExportingJsonFolder || isUploadingGDrive,
+                        onUploadGDrive = {
+                            viewModel.uploadSegmentJsonToGoogleDrive(summary.segmentId, forceReexportPhotos) { success, resp, msg ->
+                                if (success && resp != null) {
+                                    gdriveUploadResultDialog = resp
+                                } else {
+                                    gdriveUploadErrorDialog = msg
+                                }
+                            }
+                        },
                         onExportSegment = {
                             viewModel.exportSegmentJsonFolder(summary.segmentId, forceReexportPhotos) { res ->
                                 res.onSuccess { jsonExportResultDialog = it }
@@ -788,7 +844,9 @@ fun ReviewExportSyncScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        text = "File survei KMZ berhasil dikirim dan diarsipkan otomatis ke Google Drive.",
+                        text = result.message.ifBlank {
+                            "File JSON segmen dan foto asli tanpa kompresi berhasil dikirim ke Google Drive."
+                        },
                         fontSize = 12.sp
                     )
                     Surface(
@@ -1142,6 +1200,7 @@ fun PoleReviewItemCard(
 fun SegmentJsonSyncCard(
     summary: SegmentJsonSyncSummary,
     isBusy: Boolean,
+    onUploadGDrive: () -> Unit,
     onExportSegment: () -> Unit,
     onMarkUploaded: () -> Unit
 ) {
@@ -1226,8 +1285,22 @@ fun SegmentJsonSyncCard(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
+                Button(
+                    onClick = onUploadGDrive,
+                    enabled = !isBusy,
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1B5E20)),
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Text(
+                        text = "Upload GDrive",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
                 Button(
                     onClick = onExportSegment,
                     enabled = !isBusy,
@@ -1236,7 +1309,7 @@ fun SegmentJsonSyncCard(
                     shape = RoundedCornerShape(8.dp)
                 ) {
                     Text(
-                        text = if (summary.lastExportedAtIso == null) "Ekspor JSON + Foto" else "Update JSON + Foto",
+                        text = if (summary.lastExportedAtIso == null) "Ekspor Lokal" else "Update Lokal",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -1249,7 +1322,7 @@ fun SegmentJsonSyncCard(
                         shape = RoundedCornerShape(8.dp)
                     ) {
                         Text(
-                            text = "Tandai Diupload",
+                            text = "Tandai",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color(0xFF2E7D32)

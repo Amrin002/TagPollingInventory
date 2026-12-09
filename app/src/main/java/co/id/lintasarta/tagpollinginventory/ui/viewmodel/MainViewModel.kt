@@ -1569,6 +1569,284 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /**
+     * Mengunggah 1 segmen (JSON terlebih dahulu, lalu foto asli tanpa kompresi 1/1)
+     * ke Google Drive via Google Apps Script Webhook.
+     * Foto yang sudah berstatus UPLOADED dengan SHA-256 sama otomatis dilewati kecuali dipaksa.
+     */
+    fun uploadSegmentJsonToGoogleDrive(
+        segmentId: String,
+        forceReuploadAllPhotos: Boolean = false,
+        onComplete: (Boolean, GDriveUploadResponse?, String) -> Unit = { _, _, _ -> }
+    ) {
+        if (_isUploadingGDrive.value) return
+        viewModelScope.launch {
+            val segPoles = poles.value.values.filter { it.segmentId == segmentId }
+            if (segPoles.isEmpty()) {
+                val msg = "Belum ada data tiang di segmen $segmentId untuk diupload."
+                _gdriveUploadMessage.value = msg
+                onComplete(false, null, msg)
+                return@launch
+            }
+            _isUploadingGDrive.value = true
+            _gdriveUploadMessage.value = "Mengunggah JSON segmen $segmentId ke Google Drive..."
+            val res = performSegmentJsonGDriveUpload(segmentId, segPoles, forceReuploadAllPhotos)
+            _isUploadingGDrive.value = false
+            res.onSuccess { resp ->
+                _gdriveUploadMessage.value = resp.message
+                onComplete(true, resp, resp.message)
+            }.onFailure { err ->
+                val msg = err.message ?: "Gagal mengunggah JSON & foto ke Google Drive"
+                _gdriveUploadMessage.value = msg
+                onComplete(false, null, msg)
+            }
+        }
+    }
+
+    /**
+     * Mengunggah seluruh segmen yang sudah disurvei (JSON + foto asli tanpa kompresi 1/1)
+     * ke Google Drive secara berurutan.
+     */
+    fun uploadAllSurveyedSegmentsToGoogleDrive(
+        forceReuploadAllPhotos: Boolean = false,
+        onComplete: (Boolean, GDriveUploadResponse?, String) -> Unit = { _, _, _ -> }
+    ) {
+        if (_isUploadingGDrive.value) return
+        viewModelScope.launch {
+            val grouped = poles.value.values
+                .filter {
+                    it.status == TagStatus.COMPLETED ||
+                        it.status == TagStatus.CONFLICT ||
+                        it.status == TagStatus.MISSING ||
+                        it.capturedTimestamp.isNotBlank() ||
+                        !it.photoPath.isNullOrBlank() ||
+                        it.photoPaths.any { p -> p.isNotEmpty() }
+                }
+                .groupBy { it.segmentId }
+
+            if (grouped.isEmpty()) {
+                val msg = "Belum ada tiang yang disurvei untuk diunggah ke Google Drive."
+                _gdriveUploadMessage.value = msg
+                onComplete(false, null, msg)
+                return@launch
+            }
+
+            _isUploadingGDrive.value = true
+            var segSuccess = 0
+            val uploadedFiles = mutableListOf<String>()
+            var lastResp: GDriveUploadResponse? = null
+            var firstError: String? = null
+
+            for ((idx, entry) in grouped.entries.withIndex()) {
+                val segId = entry.key
+                _gdriveUploadMessage.value = "Segmen ${idx + 1}/${grouped.size}: Mengunggah $segId ke Google Drive..."
+                val res = performSegmentJsonGDriveUpload(segId, entry.value, forceReuploadAllPhotos)
+                res.onSuccess { resp ->
+                    segSuccess++
+                    lastResp = resp
+                    if (!resp.file_name.isNullOrBlank()) uploadedFiles.add(resp.file_name)
+                }.onFailure { err ->
+                    if (firstError == null) firstError = err.message
+                }
+            }
+
+            _isUploadingGDrive.value = false
+            if (firstError == null && lastResp != null) {
+                val msg = "Berhasil upload $segSuccess segmen (JSON + foto asli) ke Google Drive"
+                val finalResp = lastResp!!.copy(
+                    file_name = uploadedFiles.joinToString(", "),
+                    message = msg
+                )
+                _gdriveUploadMessage.value = msg
+                onComplete(true, finalResp, msg)
+            } else {
+                val msg = if (segSuccess > 0) {
+                    "Terkirim $segSuccess/${grouped.size} segmen ke Google Drive. Kendala: $firstError"
+                } else {
+                    firstError ?: "Gagal upload JSON & foto ke Google Drive"
+                }
+                _gdriveUploadMessage.value = msg
+                onComplete(false, null, msg)
+            }
+        }
+    }
+
+    private suspend fun performSegmentJsonGDriveUpload(
+        segmentId: String,
+        polesInSegment: List<Pole>,
+        forceReuploadAllPhotos: Boolean
+    ): Result<GDriveUploadResponse> = withContext(Dispatchers.IO) {
+        val appCtx = getApplication<Application>()
+        val segment = project.value.segments.find { it.id == segmentId }
+            ?: repository.dao.getSegmentById(segmentId)
+        val surveyor = buildCurrentSurveyorMeta()
+        val segAreaId = segment?.areaId ?: surveyor.areaId
+        val segAreaCode = segment?.areaId?.let { aid ->
+            availableAreas.find { it.areaId == aid }?.code
+        } ?: surveyor.areaCode
+        val effectiveSurveyor = surveyor.copy(areaId = segAreaId, areaCode = segAreaCode)
+
+        val existingRecords = repository.getPhotoSyncRecordsForSegment(segmentId).associateBy { it.recordKey }
+        val pkg = SegmentJsonExporter.buildSegmentExportPackage(
+            segment = segment,
+            segmentId = segmentId,
+            poles = polesInSegment,
+            surveyor = effectiveSurveyor,
+            existingRecordsByKey = existingRecords,
+            forceReexportAll = forceReuploadAllPhotos,
+            resolvePhotoMeta = ::resolvePhotoMetaCached
+        )
+
+        val tempDir = File(appCtx.cacheDir, "gdrive_json_uploads").apply { if (!exists()) mkdirs() }
+        val tempJsonFile = File(tempDir, pkg.jsonFileName)
+        return@withContext try {
+            tempJsonFile.writeText(pkg.jsonContent, Charsets.UTF_8)
+            val surveyorLabel = "Di-tag oleh : ${effectiveSurveyor.displayName} (${effectiveSurveyor.deviceModel})"
+            val webhookUrl = _gdriveWebhookUrl.value
+            val segLabel = "${segment?.name ?: segmentId} ($segmentId)"
+
+            // 1. Utamakan upload JSON segmen terlebih dahulu
+            val jsonUploadRes = RnimsApiClient.uploadFileToGoogleDrive(
+                webhookUrl = webhookUrl,
+                file = tempJsonFile,
+                areaId = segAreaId,
+                areaName = segAreaCode,
+                segmentName = segLabel,
+                poleCount = pkg.polesCount,
+                surveyor = surveyorLabel,
+                remoteFileName = pkg.jsonFileName,
+                mimeType = "application/json",
+                subFolder = "",
+                overwrite = true
+            )
+            val jsonResp = jsonUploadRes.getOrElse { err ->
+                return@withContext Result.failure(err)
+            }
+
+            // 2. Upload foto asli tanpa kompresi 1 per 1 (hanya yang belum UPLOADED atau SHA-256 berubah)
+            val photosToUpload = if (forceReuploadAllPhotos) {
+                pkg.allPhotos
+            } else {
+                pkg.allPhotos.filter { asset ->
+                    val rec = existingRecords[asset.recordKey]
+                    !(rec != null && rec.photoSha256 == asset.sha256 &&
+                        (rec.syncState == "UPLOADED" || rec.syncState == "UPLOADED_CLEANED"))
+                }
+            }
+            val skippedCount = pkg.allPhotos.size - photosToUpload.size
+
+            val nowMs = System.currentTimeMillis()
+            val updatedRecords = mutableListOf<PhotoSyncRecordEntity>()
+            var uploadedCount = 0
+            var failedCount = 0
+            var firstPhotoError: String? = null
+
+            for (asset in pkg.allPhotos) {
+                if (asset !in photosToUpload) {
+                    existingRecords[asset.recordKey]?.let { updatedRecords.add(it.copy(updatedAtMs = nowMs)) }
+                }
+            }
+
+            for ((idx, asset) in photosToUpload.withIndex()) {
+                _gdriveUploadMessage.value =
+                    "[$segmentId] Upload foto asli ${idx + 1}/${photosToUpload.size}: ${asset.fileName}"
+                val photoRes = RnimsApiClient.uploadFileToGoogleDrive(
+                    webhookUrl = webhookUrl,
+                    file = asset.localFile,
+                    areaId = segAreaId,
+                    areaName = segAreaCode,
+                    segmentName = segLabel,
+                    poleCount = pkg.polesCount,
+                    surveyor = surveyorLabel,
+                    remoteFileName = asset.fileName,
+                    mimeType = "image/jpeg",
+                    subFolder = "images",
+                    overwrite = true
+                )
+                if (photoRes.isSuccess) {
+                    uploadedCount++
+                    val rec = PhotoSyncRecordEntity(
+                        recordKey = asset.recordKey,
+                        segmentId = segmentId,
+                        poleId = asset.poleId,
+                        fileName = asset.fileName,
+                        localPath = asset.localFile.absolutePath,
+                        photoSha256 = asset.sha256,
+                        fileSizeBytes = asset.fileSizeBytes,
+                        resolution = asset.resolution,
+                        syncState = "UPLOADED",
+                        publicUri = existingRecords[asset.recordKey]?.publicUri,
+                        publicRelativePath = "${pkg.publicImagesRelativeFolder}/${asset.fileName}",
+                        lastError = null,
+                        updatedAtMs = nowMs
+                    )
+                    updatedRecords.add(rec)
+                    repository.dao.insertPhotoSyncRecords(listOf(rec))
+                } else {
+                    failedCount++
+                    val errMsg = photoRes.exceptionOrNull()?.message ?: "Gagal upload foto"
+                    if (firstPhotoError == null) firstPhotoError = "${asset.fileName}: $errMsg"
+                    val rec = PhotoSyncRecordEntity(
+                        recordKey = asset.recordKey,
+                        segmentId = segmentId,
+                        poleId = asset.poleId,
+                        fileName = asset.fileName,
+                        localPath = asset.localFile.absolutePath,
+                        photoSha256 = asset.sha256,
+                        fileSizeBytes = asset.fileSizeBytes,
+                        resolution = asset.resolution,
+                        syncState = "FAILED",
+                        publicUri = existingRecords[asset.recordKey]?.publicUri,
+                        publicRelativePath = "${pkg.publicImagesRelativeFolder}/${asset.fileName}",
+                        lastError = errMsg,
+                        updatedAtMs = nowMs
+                    )
+                    updatedRecords.add(rec)
+                    repository.dao.insertPhotoSyncRecords(listOf(rec))
+                }
+            }
+
+            val allPhotosUploaded = failedCount == 0
+            val segSyncEntity = SegmentJsonSyncEntity(
+                segmentId = segmentId,
+                areaCode = segAreaCode,
+                jsonFileName = pkg.jsonFileName,
+                publicFolderPath = pkg.publicRelativeFolder,
+                publicUri = jsonResp.file_url,
+                totalPoles = pkg.polesCount,
+                totalPhotos = pkg.totalPhotosCount,
+                exportedPhotosCount = skippedCount + uploadedCount,
+                snapshotSha256 = pkg.snapshotSha256,
+                exportedAtIso = pkg.exportedAtIso,
+                syncState = if (allPhotosUploaded) "UPLOADED" else "EXPORTED",
+                uploadedAtIso = if (allPhotosUploaded) pkg.exportedAtIso else null,
+                updatedAtMs = nowMs
+            )
+            repository.saveSegmentExportTracking(segSyncEntity, updatedRecords)
+            if (allPhotosUploaded) {
+                repository.markPolesAsSynced(polesInSegment.map { it.id })
+            }
+            _summaryRefreshTick.value++
+
+            if (allPhotosUploaded) {
+                Result.success(
+                    jsonResp.copy(
+                        file_name = pkg.jsonFileName,
+                        message = "JSON ${pkg.jsonFileName} + $uploadedCount foto asli terupload ($skippedCount foto lama dilewati)"
+                    )
+                )
+            } else {
+                Result.failure(
+                    Exception("JSON terkirim, namun $failedCount/${photosToUpload.size} foto gagal: $firstPhotoError")
+                )
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        } finally {
+            try { tempJsonFile.delete() } catch (_: Exception) {}
+        }
+    }
+
     private suspend fun performSegmentJsonExport(
         segmentId: String,
         polesInSegment: List<Pole>,

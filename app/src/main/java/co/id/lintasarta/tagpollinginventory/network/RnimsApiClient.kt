@@ -619,13 +619,40 @@ object RnimsApiClient {
         poleCount: Int,
         surveyor: String
     ): Pair<ByteArray, ByteArray> {
+        return buildFileUploadJsonEnvelope(
+            areaId = areaId,
+            areaName = areaName,
+            segmentName = segmentName,
+            fileName = fileName,
+            poleCount = poleCount,
+            surveyor = surveyor,
+            mimeType = "application/vnd.google-earth.kmz",
+            subFolder = "",
+            overwrite = true
+        )
+    }
+
+    internal fun buildFileUploadJsonEnvelope(
+        areaId: Int,
+        areaName: String,
+        segmentName: String,
+        fileName: String,
+        poleCount: Int,
+        surveyor: String,
+        mimeType: String,
+        subFolder: String = "",
+        overwrite: Boolean = true
+    ): Pair<ByteArray, ByteArray> {
         val metaMap = linkedMapOf<String, Any>(
             "area_id" to areaId,
             "area_name" to areaName,
             "segment_name" to segmentName,
             "file_name" to fileName,
             "pole_count" to poleCount,
-            "surveyor" to surveyor
+            "surveyor" to surveyor,
+            "mime_type" to mimeType,
+            "sub_folder" to subFolder,
+            "overwrite" to overwrite
         )
         val metaJson = gson.toJson(metaMap)
         val prefix = metaJson.dropLast(1) + ",\"file_base64\":\""
@@ -728,20 +755,55 @@ object RnimsApiClient {
         poleCount: Int,
         surveyor: String = "Field Surveyor",
         remoteFileName: String = kmzFile.name
+    ): Result<GDriveUploadResponse> {
+        return uploadFileToGoogleDrive(
+            webhookUrl = webhookUrl,
+            file = kmzFile,
+            areaId = areaId,
+            areaName = areaName,
+            segmentName = segmentName,
+            poleCount = poleCount,
+            surveyor = surveyor,
+            remoteFileName = remoteFileName,
+            mimeType = "application/vnd.google-earth.kmz",
+            subFolder = "",
+            overwrite = true
+        )
+    }
+
+    /**
+     * Mengunggah file apa saja (JSON segmen, foto JPG asli tanpa kompresi, atau KMZ)
+     * ke Google Drive via Google Apps Script Webhook menggunakan streaming Base64.
+     */
+    suspend fun uploadFileToGoogleDrive(
+        webhookUrl: String = DEFAULT_GDRIVE_WEBHOOK_URL,
+        file: File,
+        areaId: Int,
+        areaName: String,
+        segmentName: String,
+        poleCount: Int,
+        surveyor: String = "Field Surveyor",
+        remoteFileName: String = file.name,
+        mimeType: String = "application/octet-stream",
+        subFolder: String = "",
+        overwrite: Boolean = true
     ): Result<GDriveUploadResponse> = withContext(Dispatchers.IO) {
         try {
-            if (!kmzFile.exists() || kmzFile.length() == 0L) {
-                return@withContext Result.failure(Exception("File KMZ tidak ditemukan atau kosong"))
+            if (!file.exists() || file.length() == 0L) {
+                return@withContext Result.failure(Exception("File ${file.name} tidak ditemukan atau kosong"))
             }
 
-            val fileLen = kmzFile.length()
-            val (prefixBytes, suffixBytes) = buildKmzUploadJsonEnvelope(
+            val fileLen = file.length()
+            val (prefixBytes, suffixBytes) = buildFileUploadJsonEnvelope(
                 areaId = areaId,
                 areaName = areaName,
                 segmentName = segmentName,
                 fileName = remoteFileName,
                 poleCount = poleCount,
-                surveyor = surveyor
+                surveyor = surveyor,
+                mimeType = mimeType,
+                subFolder = subFolder,
+                overwrite = overwrite
             )
             val totalPayloadBytes = prefixBytes.size.toLong() +
                 calculateBase64EncodedLength(fileLen) +
@@ -770,7 +832,7 @@ object RnimsApiClient {
                             setFixedLengthStreamingMode(totalPayloadBytes)
                         }
                         currentConnection.outputStream.use { os ->
-                            writeKmzUploadJsonPayload(os, prefixBytes, suffixBytes, kmzFile)
+                            writeKmzUploadJsonPayload(os, prefixBytes, suffixBytes, file)
                         }
                     } else {
                         currentConnection.requestMethod = "GET"
