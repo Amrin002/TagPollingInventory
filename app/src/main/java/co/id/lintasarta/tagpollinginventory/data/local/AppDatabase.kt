@@ -12,6 +12,7 @@ import co.id.lintasarta.tagpollinginventory.data.model.PhotoSyncRecordEntity
 import co.id.lintasarta.tagpollinginventory.data.model.PoleEntity
 import co.id.lintasarta.tagpollinginventory.data.model.SegmentEntity
 import co.id.lintasarta.tagpollinginventory.data.model.SegmentJsonSyncEntity
+import co.id.lintasarta.tagpollinginventory.data.model.SharePointInspection
 
 @Database(
     entities = [
@@ -19,9 +20,10 @@ import co.id.lintasarta.tagpollinginventory.data.model.SegmentJsonSyncEntity
         PoleEntity::class,
         ExportFile::class,
         PhotoSyncRecordEntity::class,
-        SegmentJsonSyncEntity::class
+        SegmentJsonSyncEntity::class,
+        SharePointInspection::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -78,6 +80,24 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS sharepoint_inspections (
+                        captureId TEXT NOT NULL PRIMARY KEY,
+                        poleId TEXT NOT NULL,
+                        jsonContent TEXT NOT NULL,
+                        photoNames TEXT NOT NULL,
+                        photoPaths TEXT NOT NULL,
+                        batchId TEXT,
+                        submitted INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -85,7 +105,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "tagpolling_inventory_db"
                 )
-                .addMigrations(MIGRATION_6_7)
+                .addMigrations(MIGRATION_6_7, MIGRATION_7_8)
                 .fallbackToDestructiveMigration()
                 .build()
                 INSTANCE = instance

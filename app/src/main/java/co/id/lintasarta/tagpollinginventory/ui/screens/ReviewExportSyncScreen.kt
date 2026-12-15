@@ -29,6 +29,7 @@ import co.id.lintasarta.tagpollinginventory.export.ExportEngine
 import co.id.lintasarta.tagpollinginventory.export.SegmentJsonExportResult
 import co.id.lintasarta.tagpollinginventory.export.SegmentJsonSyncSummary
 import co.id.lintasarta.tagpollinginventory.export.SegmentSyncUiState
+import co.id.lintasarta.tagpollinginventory.export.SharePointInspectionBatch
 import co.id.lintasarta.tagpollinginventory.network.GDriveUploadResponse
 import co.id.lintasarta.tagpollinginventory.ui.components.NetworkStatusDot
 import co.id.lintasarta.tagpollinginventory.ui.theme.NeutralBackground
@@ -72,6 +73,18 @@ fun ReviewExportSyncScreen(
     val isExportingJsonFolder by viewModel.isExportingJsonFolder.collectAsState()
     val jsonExportMessage by viewModel.jsonExportMessage.collectAsState()
     val sharePointRequestUrl by viewModel.sharePointRequestUrl.collectAsState()
+    val isPreparingSharePointBatch by viewModel.isPreparingSharePointBatch.collectAsState()
+    var sharePointBatch by remember { mutableStateOf<SharePointInspectionBatch?>(null) }
+
+    fun openSharePoint() {
+        try {
+            val uri = Uri.parse(sharePointRequestUrl)
+            require(uri.scheme.equals("https", ignoreCase = true) && !uri.host.isNullOrBlank())
+            context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+        } catch (_: Exception) {
+            Toast.makeText(context, "Periksa tautan HTTPS SharePoint dan browser perangkat.", Toast.LENGTH_LONG).show()
+        }
+    }
 
     var forceReexportPhotos by remember { mutableStateOf(false) }
     var jsonExportResultDialog by remember { mutableStateOf<SegmentJsonExportResult?>(null) }
@@ -380,20 +393,30 @@ fun ReviewExportSyncScreen(
                                     if (sharePointRequestUrl.isBlank()) {
                                         showSharePointConfigDialog = true
                                     } else {
-                                        try {
-                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(sharePointRequestUrl)))
-                                        } catch (_: Exception) {
-                                            Toast.makeText(context, "Tidak dapat membuka browser untuk tautan SharePoint.", Toast.LENGTH_SHORT).show()
+                                        viewModel.prepareSharePointBatch { result ->
+                                            result.onSuccess { batch ->
+                                                sharePointBatch = batch
+                                                val folder = batch.relativeFolder.replaceFirst("Download/", "Downloads/")
+                                                Toast.makeText(context, "Pilih semua file di $folder", Toast.LENGTH_LONG).show()
+                                                openSharePoint()
+                                            }.onFailure { error ->
+                                                jsonExportErrorDialog = error.message ?: "Gagal menyiapkan batch SharePoint."
+                                            }
                                         }
                                     }
                                 },
+                                enabled = !isPreparingSharePointBatch,
                                 modifier = Modifier.weight(1f),
                                 shape = RoundedCornerShape(8.dp)
                             ) {
                                 Icon(Icons.Default.OpenInBrowser, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = if (sharePointRequestUrl.isBlank()) "Atur Link SharePoint" else "Buka SharePoint Request Files",
+                                    text = when {
+                                        isPreparingSharePointBatch -> "Menyiapkan batch…"
+                                        sharePointRequestUrl.isBlank() -> "Atur Link SharePoint"
+                                        else -> "Unggah Hasil Tagging"
+                                    },
                                     fontSize = 11.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -648,6 +671,35 @@ fun ReviewExportSyncScreen(
     }
 
     // DIALOG ATUR LINK SHAREPOINT REQUEST FILES
+    sharePointBatch?.let { batch ->
+        AlertDialog(
+            onDismissRequest = { sharePointBatch = null },
+            title = { Text("Batch SharePoint") },
+            text = {
+                val counts = "${batch.inspectionCount} JSON dan ${batch.photoCount} foto asli"
+                val folder = batch.relativeFolder.replaceFirst("Download/", "Downloads/")
+                val missing = if (batch.missingPhotoInspectionCount > 0) {
+                    "\n\n${batch.missingPhotoInspectionCount} inspeksi lain menunggu foto asli."
+                } else ""
+                val undated = if (batch.undatedInspectionCount > 0) {
+                    "\n\n${batch.undatedInspectionCount} inspeksi lama belum memiliki waktu pengambilan."
+                } else ""
+                Text(
+                    "$counts ada di $folder. Di SharePoint, ketuk Select files, pilih semua file dalam folder, " +
+                        "lalu ketuk Upload. Konfirmasi di sini setelah SharePoint menampilkan pesan berhasil.$missing$undated"
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.confirmSharePointBatch(batch.id) { sharePointBatch = null }
+                }) { Text("Upload berhasil") }
+            },
+            dismissButton = {
+                TextButton(onClick = { sharePointBatch = null }) { Text("Nanti") }
+            }
+        )
+    }
+
     if (showSharePointConfigDialog) {
         var urlInput by remember(sharePointRequestUrl) { mutableStateOf(sharePointRequestUrl) }
         AlertDialog(

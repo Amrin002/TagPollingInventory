@@ -5,6 +5,8 @@ import android.util.Log
 import co.id.lintasarta.tagpollinginventory.camera.calculateFileSha256
 import co.id.lintasarta.tagpollinginventory.data.local.AppDatabase
 import co.id.lintasarta.tagpollinginventory.data.model.*
+import co.id.lintasarta.tagpollinginventory.export.SharePointInspectionExporter
+import co.id.lintasarta.tagpollinginventory.export.SegmentJsonExporter
 import co.id.lintasarta.tagpollinginventory.ui.screens.deriveCodesFromSegmentName
 import co.id.lintasarta.tagpollinginventory.network.AreaDto
 import co.id.lintasarta.tagpollinginventory.network.RnimsApiClient
@@ -27,6 +29,7 @@ class InventoryRepository(private val context: Context) {
 
     private val db = AppDatabase.getDatabase(context)
     val dao = db.inventoryDao()
+    val sharePointInspections = SharePointInspectionExporter(context, db)
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
     // Legacy JSON file reference (deleted on launch if present)
@@ -840,8 +843,9 @@ class InventoryRepository(private val context: Context) {
         _poles.value = updatedMap
         _currentDraftPole.value = savedPole
 
+        val capturedAt = SegmentJsonExporter.currentIsoTimestamp()
         scope.launch {
-            dao.insertPole(savedPole)
+            sharePointInspections.saveInspection(savedPole, capturedAt) { dao.insertPole(savedPole) }
             recalculateProjectStats()
         }
 
@@ -912,8 +916,9 @@ class InventoryRepository(private val context: Context) {
         _poles.value = updatedMap
         _currentDraftPole.value = savedPole
 
+        val capturedAt = SegmentJsonExporter.currentIsoTimestamp()
         scope.launch {
-            dao.insertPole(savedPole)
+            sharePointInspections.saveInspection(savedPole, capturedAt) { dao.insertPole(savedPole) }
             recalculateProjectStats()
         }
 
@@ -1253,7 +1258,11 @@ class InventoryRepository(private val context: Context) {
         }
 
         scope.launch {
-            dao.updatePoleMissing(poleId, reason ?: "Nihil Lapangan / Tidak Ditemukan")
+            val capturedAt = SegmentJsonExporter.currentIsoTimestamp()
+            val inspection = updated.copy(photoPath = null, photoPaths = emptyList())
+            sharePointInspections.saveInspection(inspection, capturedAt) {
+                dao.updatePoleMissing(poleId, reason ?: "Nihil Lapangan / Tidak Ditemukan")
+            }
             recalculateProjectStats()
         }
     }
@@ -1443,6 +1452,7 @@ class InventoryRepository(private val context: Context) {
             dao.clearExportFiles()
             dao.clearPhotoSyncRecords()
             dao.clearSegmentJsonSync()
+            sharePointInspections.clearInspections()
 
             // Re-seed 143 segmen MPO
             seedMpoSegments(forceReload = true)

@@ -11,10 +11,29 @@ import co.id.lintasarta.tagpollinginventory.data.model.PhotoSyncRecordEntity
 import co.id.lintasarta.tagpollinginventory.data.model.PoleEntity
 import co.id.lintasarta.tagpollinginventory.data.model.SegmentEntity
 import co.id.lintasarta.tagpollinginventory.data.model.SegmentJsonSyncEntity
+import co.id.lintasarta.tagpollinginventory.data.model.SharePointInspection
 import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface InventoryDao {
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertSharePointInspection(inspection: SharePointInspection)
+
+    @Query("SELECT DISTINCT poleId FROM sharepoint_inspections")
+    suspend fun getSharePointInspectionPoleIds(): List<String>
+
+    @Query("SELECT * FROM sharepoint_inspections WHERE submitted = 0 ORDER BY captureId")
+    suspend fun getPendingSharePointInspections(): List<SharePointInspection>
+
+    @Query("UPDATE sharepoint_inspections SET batchId = :batchId WHERE captureId = :captureId AND batchId IS NULL AND submitted = 0")
+    suspend fun assignSharePointBatch(captureId: String, batchId: String)
+
+    @Query("UPDATE sharepoint_inspections SET submitted = 1 WHERE batchId = :batchId")
+    suspend fun confirmSharePointBatch(batchId: String)
+
+    @Query("DELETE FROM sharepoint_inspections")
+    suspend fun clearSharePointInspections()
 
     // --- Segments (Master Data MSFO RNIMS & Alpaca PRA) ---
     @Query("SELECT * FROM segments ORDER BY isPinned DESC, id ASC")

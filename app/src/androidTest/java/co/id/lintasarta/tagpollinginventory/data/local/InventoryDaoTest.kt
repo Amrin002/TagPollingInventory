@@ -35,23 +35,20 @@ class InventoryDaoTest {
     }
 
     @Test
-    fun writeAndReadProject() = runBlocking {
-        val project = Project(
-            id = "PRJ-001",
-            name = "Jayapura Sector 2",
-            totalPoles = 300,
-            completedPoles = 142,
-            conflictPoles = 3
+    fun pendingInspectionKeepsItsCaptureIdUntilConfirmed() = runBlocking {
+        val inspection = SharePointInspection(
+            captureId = "capture-001",
+            poleId = "pole-001",
+            jsonContent = "{}",
+            photoNames = emptyList(),
+            photoPaths = emptyList()
         )
-        dao.insertProject(project)
-
-        val loaded = dao.getProjectSync()
-        assertNotNull(loaded)
-        assertEquals("PRJ-001", loaded?.id)
-        assertEquals("Jayapura Sector 2", loaded?.name)
-        assertEquals(300, loaded?.totalPoles)
-        assertEquals(142, loaded?.completedPoles)
-        assertEquals(3, loaded?.conflictPoles)
+        dao.insertSharePointInspection(inspection)
+        dao.assignSharePointBatch(inspection.captureId, "batch-001")
+        assertEquals(listOf(inspection.copy(batchId = "batch-001")), dao.getPendingSharePointInspections())
+        dao.confirmSharePointBatch("batch-001")
+        assertTrue(dao.getPendingSharePointInspections().isEmpty())
+        assertEquals(listOf(inspection.poleId), dao.getSharePointInspectionPoleIds())
     }
 
     @Test

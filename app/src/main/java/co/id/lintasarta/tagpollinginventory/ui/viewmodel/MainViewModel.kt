@@ -17,6 +17,7 @@ import co.id.lintasarta.tagpollinginventory.export.SegmentExportSurveyor
 import co.id.lintasarta.tagpollinginventory.export.SegmentJsonExportResult
 import co.id.lintasarta.tagpollinginventory.export.SegmentJsonExporter
 import co.id.lintasarta.tagpollinginventory.export.SegmentJsonSyncSummary
+import co.id.lintasarta.tagpollinginventory.export.SharePointInspectionBatch
 import co.id.lintasarta.tagpollinginventory.camera.calculateFileSha256
 import co.id.lintasarta.tagpollinginventory.location.LocationData
 import co.id.lintasarta.tagpollinginventory.location.LocationProvider
@@ -233,6 +234,32 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val clean = url.trim()
         userSessionManager.setSharePointRequestUrl(clean)
         _sharePointRequestUrl.value = clean
+    }
+
+    private val _isPreparingSharePointBatch = MutableStateFlow(false)
+    val isPreparingSharePointBatch = _isPreparingSharePointBatch.asStateFlow()
+
+    fun prepareSharePointBatch(onComplete: (Result<SharePointInspectionBatch>) -> Unit) {
+        if (!_isPreparingSharePointBatch.compareAndSet(false, true)) return
+        viewModelScope.launch {
+            val result = try {
+                Result.success(repository.sharePointInspections.prepareBatch())
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Result.failure(error)
+            } finally {
+                _isPreparingSharePointBatch.value = false
+            }
+            onComplete(result)
+        }
+    }
+
+    fun confirmSharePointBatch(batchId: String, onComplete: () -> Unit) {
+        viewModelScope.launch {
+            repository.sharePointInspections.confirmBatch(batchId)
+            onComplete()
+        }
     }
 
     private val _wifiOnlyPhotoUpload = MutableStateFlow(userSessionManager.isWifiOnlyPhotoUpload())
