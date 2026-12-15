@@ -508,6 +508,7 @@ fun SettingsScreenContent(
                     color = Color(0xFF455A64)
                 )
 
+                /*
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -534,6 +535,7 @@ fun SettingsScreenContent(
                     }
                     Icon(Icons.Default.Edit, contentDescription = "Ubah Link", tint = TelecomPrimary, modifier = Modifier.size(18.dp))
                 }
+                */
 
                 HorizontalDivider(color = Color(0xFFEEEEEE))
 

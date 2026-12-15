@@ -894,7 +894,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         kmzFile = batch.file,
                         areaId = areaId,
                         areaName = areaLabel,
-                        segmentName = segName,
+                        userFolderName = segName,
                         poleCount = batch.poles.size,
                         surveyor = "$surveyorName ($deviceModel)"
                     )
@@ -1730,7 +1730,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             tempJsonFile.writeText(pkg.jsonContent, Charsets.UTF_8)
             val surveyorLabel = "Di-tag oleh : ${effectiveSurveyor.displayName} (${effectiveSurveyor.deviceModel})"
             val webhookUrl = _gdriveWebhookUrl.value
-            val segLabel = "${segment?.name ?: segmentId} ($segmentId)"
+            
+            // Struktur folder GDrive: Area -> User -> Segmen -> [JSON & Foto]
+            val userFolder = "${effectiveSurveyor.userSlug}_${effectiveSurveyor.deviceShortId.take(5)}"
+            val segmentFolder = segmentId
 
             // 1. Utamakan upload JSON segmen terlebih dahulu
             val jsonUploadRes = RnimsApiClient.uploadFileToGoogleDrive(
@@ -1738,12 +1741,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 file = tempJsonFile,
                 areaId = segAreaId,
                 areaName = segAreaCode,
-                segmentName = segLabel,
+                segmentName = userFolder,
                 poleCount = pkg.polesCount,
                 surveyor = surveyorLabel,
                 remoteFileName = pkg.jsonFileName,
                 mimeType = "application/json",
-                subFolder = "",
+                subFolder = segmentFolder,
                 overwrite = true
             )
             val jsonResp = jsonUploadRes.getOrElse { err ->
@@ -1782,12 +1785,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     file = asset.localFile,
                     areaId = segAreaId,
                     areaName = segAreaCode,
-                    segmentName = segLabel,
+                    segmentName = segmentFolder,
                     poleCount = pkg.polesCount,
                     surveyor = surveyorLabel,
                     remoteFileName = asset.fileName,
                     mimeType = "image/jpeg",
-                    subFolder = "images",
+                    subFolder = userFolder,
                     overwrite = true
                 )
                 if (photoRes.isSuccess) {

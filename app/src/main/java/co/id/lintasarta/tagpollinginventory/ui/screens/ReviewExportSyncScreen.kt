@@ -384,6 +384,8 @@ fun ReviewExportSyncScreen(
                             )
                         }
 
+                        // FITUR SHAREPOINT SEMENTARA DISEMBUNYIKAN/DIMATIKAN
+                        /*
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -432,6 +434,7 @@ fun ReviewExportSyncScreen(
                                 }
                             }
                         }
+                        */
 
                         HorizontalDivider(color = Color(0xFFEEEEEE))
 

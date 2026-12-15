@@ -107,7 +107,7 @@ object RnimsApiClient {
     const val DEFAULT_EMULATOR_URL = "http://10.0.2.2:8000"
     const val DEFAULT_WIFI_URL = "http://192.168.1.6:8000"
     const val DEFAULT_PROD_URL = "https://rnims.lintasarta.co.id/api"
-    const val DEFAULT_GDRIVE_WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbyicszxiQkXKRQ_GM8JyiHvs5EI45auuyvFZ05f8RRBWufiB7C-ik9rT3F9rkdwkee7IQ/exec"
+    const val DEFAULT_GDRIVE_WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbzFddu5ba4VZ1-CgzgcaCjFjPTLXK0b0SIUj5DXkpvGCSlKMzWc9CfwrnDnsapZ9_9t/exec"
 
     private val gson = Gson()
 
@@ -622,12 +622,12 @@ object RnimsApiClient {
         return buildFileUploadJsonEnvelope(
             areaId = areaId,
             areaName = areaName,
-            segmentName = segmentName,
+            userFolderName = segmentName,
             fileName = fileName,
             poleCount = poleCount,
             surveyor = surveyor,
             mimeType = "application/vnd.google-earth.kmz",
-            subFolder = "",
+            segmentFolderName = "",
             overwrite = true
         )
     }
@@ -635,23 +635,23 @@ object RnimsApiClient {
     internal fun buildFileUploadJsonEnvelope(
         areaId: Int,
         areaName: String,
-        segmentName: String,
+        userFolderName: String,
         fileName: String,
         poleCount: Int,
         surveyor: String,
         mimeType: String,
-        subFolder: String = "",
+        segmentFolderName: String = "",
         overwrite: Boolean = true
     ): Pair<ByteArray, ByteArray> {
         val metaMap = linkedMapOf<String, Any>(
             "area_id" to areaId,
             "area_name" to areaName,
-            "segment_name" to segmentName,
+            "user_folder" to userFolderName,
             "file_name" to fileName,
             "pole_count" to poleCount,
             "surveyor" to surveyor,
             "mime_type" to mimeType,
-            "sub_folder" to subFolder,
+            "segment_folder" to segmentFolderName,
             "overwrite" to overwrite
         )
         val metaJson = gson.toJson(metaMap)
@@ -751,7 +751,7 @@ object RnimsApiClient {
         kmzFile: File,
         areaId: Int,
         areaName: String,
-        segmentName: String,
+        userFolderName: String,
         poleCount: Int,
         surveyor: String = "Field Surveyor",
         remoteFileName: String = kmzFile.name
@@ -761,12 +761,12 @@ object RnimsApiClient {
             file = kmzFile,
             areaId = areaId,
             areaName = areaName,
-            segmentName = segmentName,
+            userFolderName = userFolderName,
             poleCount = poleCount,
             surveyor = surveyor,
             remoteFileName = remoteFileName,
             mimeType = "application/vnd.google-earth.kmz",
-            subFolder = "",
+            segmentFolderName = "",
             overwrite = true
         )
     }
@@ -780,12 +780,12 @@ object RnimsApiClient {
         file: File,
         areaId: Int,
         areaName: String,
-        segmentName: String,
+        userFolderName: String,
         poleCount: Int,
         surveyor: String = "Field Surveyor",
         remoteFileName: String = file.name,
         mimeType: String = "application/octet-stream",
-        subFolder: String = "",
+        segmentFolderName: String = "",
         overwrite: Boolean = true
     ): Result<GDriveUploadResponse> = withContext(Dispatchers.IO) {
         try {
@@ -797,12 +797,12 @@ object RnimsApiClient {
             val (prefixBytes, suffixBytes) = buildFileUploadJsonEnvelope(
                 areaId = areaId,
                 areaName = areaName,
-                segmentName = segmentName,
+                userFolderName = userFolderName,
                 fileName = remoteFileName,
                 poleCount = poleCount,
                 surveyor = surveyor,
                 mimeType = mimeType,
-                subFolder = subFolder,
+                segmentFolderName = segmentFolderName,
                 overwrite = overwrite
             )
             val totalPayloadBytes = prefixBytes.size.toLong() +
