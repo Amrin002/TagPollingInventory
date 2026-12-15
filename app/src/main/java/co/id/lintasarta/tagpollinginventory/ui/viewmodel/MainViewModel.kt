@@ -1741,12 +1741,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 file = tempJsonFile,
                 areaId = segAreaId,
                 areaName = segAreaCode,
-                segmentName = userFolder,
+                userFolderName = userFolder,
                 poleCount = pkg.polesCount,
                 surveyor = surveyorLabel,
                 remoteFileName = pkg.jsonFileName,
                 mimeType = "application/json",
-                subFolder = segmentFolder,
+                segmentFolderName = segmentFolder,
                 overwrite = true
             )
             val jsonResp = jsonUploadRes.getOrElse { err ->
@@ -1785,12 +1785,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     file = asset.localFile,
                     areaId = segAreaId,
                     areaName = segAreaCode,
-                    segmentName = segmentFolder,
+                    userFolderName = userFolder,
                     poleCount = pkg.polesCount,
                     surveyor = surveyorLabel,
                     remoteFileName = asset.fileName,
                     mimeType = "image/jpeg",
-                    subFolder = userFolder,
+                    segmentFolderName = segmentFolder,
                     overwrite = true
                 )
                 if (photoRes.isSuccess) {
