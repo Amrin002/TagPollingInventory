@@ -1777,6 +1777,36 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
 
+            val deferPhotosForWifi = _wifiOnlyPhotoUpload.value &&
+                photosToUpload.isNotEmpty() &&
+                !isConnectedToWifi(appCtx)
+
+            if (deferPhotosForWifi) {
+                val segSyncEntity = SegmentJsonSyncEntity(
+                    segmentId = segmentId,
+                    areaCode = segAreaCode,
+                    jsonFileName = pkg.jsonFileName,
+                    publicFolderPath = pkg.publicRelativeFolder,
+                    publicUri = jsonResp.file_url,
+                    totalPoles = pkg.polesCount,
+                    totalPhotos = pkg.totalPhotosCount,
+                    exportedPhotosCount = skippedCount,
+                    snapshotSha256 = pkg.snapshotSha256,
+                    exportedAtIso = pkg.exportedAtIso,
+                    syncState = "EXPORTED",
+                    uploadedAtIso = null,
+                    updatedAtMs = nowMs
+                )
+                repository.saveSegmentExportTracking(segSyncEntity, updatedRecords)
+                _summaryRefreshTick.value++
+                return@withContext Result.success(
+                    jsonResp.copy(
+                        file_name = pkg.jsonFileName,
+                        message = "JSON ${pkg.jsonFileName} terupload. ${photosToUpload.size} foto ditunda (mode Wi-Fi saja aktif, sambungkan ke Wi-Fi untuk upload foto)"
+                    )
+                )
+            }
+
             for ((idx, asset) in photosToUpload.withIndex()) {
                 _gdriveUploadMessage.value =
                     "[$segmentId] Upload foto asli ${idx + 1}/${photosToUpload.size}: ${asset.fileName}"
@@ -1874,6 +1904,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             Result.failure(e)
         } finally {
             try { tempJsonFile.delete() } catch (_: Exception) {}
+        }
+    }
+
+    private fun isConnectedToWifi(context: android.content.Context): Boolean {
+        return try {
+            val cm = context.getSystemService(android.content.Context.CONNECTIVITY_SERVICE)
+                as? android.net.ConnectivityManager ?: return false
+            val activeNetwork = cm.activeNetwork ?: return false
+            val caps = cm.getNetworkCapabilities(activeNetwork) ?: return false
+            caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)
+        } catch (_: Exception) {
+            false
         }
     }
 

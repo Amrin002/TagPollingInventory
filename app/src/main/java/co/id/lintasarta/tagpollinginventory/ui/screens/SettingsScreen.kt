@@ -45,6 +45,7 @@ fun SettingsScreen(
     val mapCacheSize by viewModel.mapCacheSizeMB.collectAsState()
     val currentUser by viewModel.currentUser.collectAsState()
     val sharePointRequestUrl by viewModel.sharePointRequestUrl.collectAsState()
+    val gdriveWebhookUrl by viewModel.gdriveWebhookUrl.collectAsState()
     val wifiOnlyPhotoUpload by viewModel.wifiOnlyPhotoUpload.collectAsState()
     val localPhotoStats by viewModel.localPhotoStorageStats.collectAsState()
 
@@ -67,12 +68,14 @@ fun SettingsScreen(
         deviceShortId = viewModel.deviceShortId,
         jsonFilenamePreview = viewModel.buildSegmentJsonFileNamePreview(),
         sharePointRequestUrl = sharePointRequestUrl,
+        gdriveWebhookUrl = gdriveWebhookUrl,
         wifiOnlyPhotoUpload = wifiOnlyPhotoUpload,
         localPhotoCount = localPhotoStats.first,
         localPhotoSizeBytes = localPhotoStats.second,
         onUpdateSurveyorName = { viewModel.updateSurveyorName(it) },
         onUpdateArea = { id, label -> viewModel.setOperationalArea(id, label) },
         onUpdateSharePointUrl = { viewModel.setSharePointRequestUrl(it) },
+        onUpdateGDriveWebhookUrl = { viewModel.setGDriveWebhookUrl(it) },
         onToggleWifiOnlyUpload = { viewModel.setWifiOnlyPhotoUpload(it) },
         onCleanupUploadedPhotos = { onDone -> viewModel.cleanupUploadedLocalPhotos(onDone) },
         onCancelMapDownload = { viewModel.cancelMapDownload() },
@@ -99,12 +102,14 @@ fun SettingsScreenContent(
     deviceShortId: String = "0000",
     jsonFilenamePreview: String = "SEG-XXXX_surveyor_0000.json",
     sharePointRequestUrl: String = "",
+    gdriveWebhookUrl: String = "",
     wifiOnlyPhotoUpload: Boolean = false,
     localPhotoCount: Int = 0,
     localPhotoSizeBytes: Long = 0L,
     onUpdateSurveyorName: (String) -> Unit = {},
     onUpdateArea: (Int, String) -> Unit = { _, _ -> },
     onUpdateSharePointUrl: (String) -> Unit = {},
+    onUpdateGDriveWebhookUrl: (String) -> Unit = {},
     onToggleWifiOnlyUpload: (Boolean) -> Unit = {},
     onCleanupUploadedPhotos: (onResult: (Int, Long) -> Unit) -> Unit = { it(0, 0L) },
     onCancelMapDownload: () -> Unit,
@@ -119,6 +124,8 @@ fun SettingsScreenContent(
     var editNameInput by remember(currentUser.displayName) { mutableStateOf(currentUser.displayName) }
     var showSharePointDialog by remember { mutableStateOf(false) }
     var sharePointInput by remember(sharePointRequestUrl) { mutableStateOf(sharePointRequestUrl) }
+    var showGDriveWebhookDialog by remember { mutableStateOf(false) }
+    var gdriveWebhookInput by remember(gdriveWebhookUrl) { mutableStateOf(gdriveWebhookUrl) }
     var showCleanupPhotosDialog by remember { mutableStateOf(false) }
 
     if (showEditNameDialog) {
@@ -540,6 +547,35 @@ fun SettingsScreenContent(
                 HorizontalDivider(color = Color(0xFFEEEEEE))
 
                 Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            gdriveWebhookInput = gdriveWebhookUrl
+                            showGDriveWebhookDialog = true
+                        },
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Link Webhook Google Drive",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = gdriveWebhookUrl.ifBlank { "Belum diatur (ketuk untuk menempel URL Web App)" },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.Gray,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Icon(Icons.Default.Edit, contentDescription = "Ubah Link Webhook", tint = TelecomPrimary, modifier = Modifier.size(18.dp))
+                }
+
+                HorizontalDivider(color = Color(0xFFEEEEEE))
+
+                Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
@@ -770,6 +806,46 @@ fun SettingsScreenContent(
             },
             dismissButton = {
                 TextButton(onClick = { showSharePointDialog = false }) {
+                    Text("Batal")
+                }
+            }
+        )
+    }
+
+    if (showGDriveWebhookDialog) {
+        AlertDialog(
+            onDismissRequest = { showGDriveWebhookDialog = false },
+            title = { Text("Link Webhook Google Drive", fontWeight = FontWeight.Bold, fontSize = 16.sp) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Tempel URL Web App Google Apps Script (/exec) tujuan upload JSON & foto asli.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFF546E7A)
+                    )
+                    OutlinedTextField(
+                        value = gdriveWebhookInput,
+                        onValueChange = { gdriveWebhookInput = it },
+                        label = { Text("https://script.google.com/macros/s/.../exec") },
+                        singleLine = false,
+                        maxLines = 3,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onUpdateGDriveWebhookUrl(gdriveWebhookInput)
+                        showGDriveWebhookDialog = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = TelecomPrimary)
+                ) {
+                    Text("Simpan", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showGDriveWebhookDialog = false }) {
                     Text("Batal")
                 }
             }

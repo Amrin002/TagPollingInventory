@@ -211,8 +211,13 @@ class UserSessionManager(private val context: Context) {
     }
 
     fun getGDriveWebhookUrl(): String {
-        return prefs.getString("gdrive_webhook_url", RnimsApiClient.DEFAULT_GDRIVE_WEBHOOK_URL)
-            ?: RnimsApiClient.DEFAULT_GDRIVE_WEBHOOK_URL
+        val saved = prefs.getString("gdrive_webhook_url", null)?.trim().orEmpty()
+        val isLegacyBrokenUrl = saved.contains("AKfycbzFddu5ba4VZ1-CgzgcaCjFjPTLXK0b0SIUj5DXkpvGCSlKMzWc9CfwrnDnsapZ9_9t") ||
+            saved.contains("AKfycbyicszxiQkXKRQ_GM8JyiHvs5EI45auuyvFZ05f8RRBWufiB7C-ik9rT3F9rkdwkee7IQ")
+        if (saved.isBlank() || isLegacyBrokenUrl) {
+            return RnimsApiClient.DEFAULT_GDRIVE_WEBHOOK_URL
+        }
+        return saved
     }
 
     fun setGDriveWebhookUrl(url: String) {

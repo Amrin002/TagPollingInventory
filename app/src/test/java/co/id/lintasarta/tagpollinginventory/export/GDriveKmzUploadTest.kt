@@ -175,19 +175,20 @@ class GDriveKmzUploadTest {
         val (jsonPrefix, jsonSuffix) = RnimsApiClient.buildFileUploadJsonEnvelope(
             areaId = 18,
             areaName = "MPO",
-            segmentName = "SEGMENT_2843 (SEG-2843)",
+            userFolderName = "Amrin",
             fileName = jsonFile.name,
             poleCount = 6,
             surveyor = "Amrin",
             mimeType = "application/json",
-            subFolder = "",
+            segmentFolderName = "SEGMENT_2843 (SEG-2843)",
             overwrite = true
         )
         val jsonBaos = ByteArrayOutputStream()
         RnimsApiClient.writeKmzUploadJsonPayload(jsonBaos, jsonPrefix, jsonSuffix, jsonFile)
         val jsonParsed: Map<String, Any> = gson.fromJson(String(jsonBaos.toByteArray(), Charsets.UTF_8), mapType)
         assertEquals("application/json", jsonParsed["mime_type"])
-        assertEquals("", jsonParsed["sub_folder"])
+        assertEquals("Amrin", jsonParsed["user_folder"])
+        assertEquals("SEGMENT_2843 (SEG-2843)", jsonParsed["segment_folder"])
         assertEquals(true, jsonParsed["overwrite"])
 
         val rawPhoto = ByteArray(1024) { (it % 251).toByte() }
@@ -195,19 +196,19 @@ class GDriveKmzUploadTest {
         val (imgPrefix, imgSuffix) = RnimsApiClient.buildFileUploadJsonEnvelope(
             areaId = 18,
             areaName = "MPO",
-            segmentName = "SEGMENT_2843 (SEG-2843)",
+            userFolderName = "Amrin",
             fileName = jpgFile.name,
             poleCount = 6,
             surveyor = "Amrin",
             mimeType = "image/jpeg",
-            subFolder = "images",
+            segmentFolderName = "SEGMENT_2843 (SEG-2843)",
             overwrite = true
         )
         val imgBaos = ByteArrayOutputStream()
         RnimsApiClient.writeKmzUploadJsonPayload(imgBaos, imgPrefix, imgSuffix, jpgFile)
         val imgParsed: Map<String, Any> = gson.fromJson(String(imgBaos.toByteArray(), Charsets.UTF_8), mapType)
         assertEquals("image/jpeg", imgParsed["mime_type"])
-        assertEquals("images", imgParsed["sub_folder"])
+        assertEquals("SEGMENT_2843 (SEG-2843)", imgParsed["segment_folder"])
         assertArrayEquals(rawPhoto, Base64.getDecoder().decode(imgParsed["file_base64"] as String))
     }
 }
