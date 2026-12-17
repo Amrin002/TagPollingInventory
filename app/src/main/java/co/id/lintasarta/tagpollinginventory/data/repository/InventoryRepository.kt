@@ -106,22 +106,16 @@ class InventoryRepository(private val context: Context) {
             }
         }
 
-        // Pembersihan otomatis seluruh data dummy/ujicoba Tiakur (PO 089) dari SQLite Room
-        scope.launch {
-            dao.deleteTiakurPoles()
-        }
+        // Catatan: penghapusan otomatis berbasis koordinat (deleteTiakurPoles) dinonaktifkan
+        // agar data survei lapangan asli tidak pernah terhapus saat startup.
 
         // Observasi seluruh tiang dari SQLite Room
         scope.launch {
             dao.getAllPolesFlow().collect { poleList ->
-                // Filter ketat: buang seluruh data tiang ujicoba Tiakur / PO 089
+                // Filter hanya data dummy ujicoba lama (PO 089 / SEG-089), jangan pernah hapus berdasarkan koordinat GPS nyata
                 val cleanPoles = poleList.filter { 
                     !it.id.startsWith("089") && 
-                    it.segmentId != "SEG-089" && 
-                    !(it.latitude < -7.0 && it.longitude in 127.0..129.0)
-                }
-                if (cleanPoles.size != poleList.size) {
-                    scope.launch { dao.deleteTiakurPoles() }
+                    it.segmentId != "SEG-089"
                 }
 
                 val healedPoles = cleanPoles.map { it.withCalculatedStatus() }
@@ -845,8 +839,15 @@ class InventoryRepository(private val context: Context) {
 
         val capturedAt = SegmentJsonExporter.currentIsoTimestamp()
         scope.launch {
-            sharePointInspections.saveInspection(savedPole, capturedAt) { dao.insertPole(savedPole) }
+            // 1. Simpan tiang ke SQLite Room terlebih dahulu secara langsung agar tidak pernah hilang/ter-rollback
+            dao.insertPole(savedPole)
             recalculateProjectStats()
+            // 2. Arsipkan snapshot SharePoint secara terpisah (jika gagal, data tiang di SQLite tetap aman)
+            try {
+                sharePointInspections.saveInspection(savedPole, capturedAt) { }
+            } catch (e: Exception) {
+                Log.w("InventoryRepository", "Gagal menyimpan snapshot SharePoint untuk ${savedPole.id}", e)
+            }
         }
 
         return savedPole
@@ -918,8 +919,15 @@ class InventoryRepository(private val context: Context) {
 
         val capturedAt = SegmentJsonExporter.currentIsoTimestamp()
         scope.launch {
-            sharePointInspections.saveInspection(savedPole, capturedAt) { dao.insertPole(savedPole) }
+            // 1. Simpan tiang ke SQLite Room terlebih dahulu secara langsung agar tidak pernah hilang/ter-rollback
+            dao.insertPole(savedPole)
             recalculateProjectStats()
+            // 2. Arsipkan snapshot SharePoint secara terpisah (jika gagal, data tiang di SQLite tetap aman)
+            try {
+                sharePointInspections.saveInspection(savedPole, capturedAt) { }
+            } catch (e: Exception) {
+                Log.w("InventoryRepository", "Gagal menyimpan snapshot SharePoint untuk ${savedPole.id}", e)
+            }
         }
 
         return savedPole
