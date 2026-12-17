@@ -107,7 +107,7 @@ object RnimsApiClient {
     const val DEFAULT_EMULATOR_URL = "http://10.0.2.2:8000"
     const val DEFAULT_WIFI_URL = "http://192.168.1.6:8000"
     const val DEFAULT_PROD_URL = "https://rnims.lintasarta.co.id/api"
-    const val DEFAULT_GDRIVE_WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbyU0iGgPqMeEQ8aeiOHhuQQ9dcpPMyilxPbmcMu3YMib3BJa1w6rjmqk85aiDm8KV6W/exec"
+    const val DEFAULT_GDRIVE_WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbxN94pE_8idcEQMFPXD815r-GBUMDyf_qZ2nJw5A6XQl1mWt96CQrxNECW3NGXtMVg/exec"
 
     private val gson = Gson()
 
