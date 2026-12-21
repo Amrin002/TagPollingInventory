@@ -21,5 +21,8 @@ key.properties
 *.aab
 *.apk
 *.xlsx
+*.pdf
+*.pptx
+sample_enims/
 .kotlin/
 app/release/
