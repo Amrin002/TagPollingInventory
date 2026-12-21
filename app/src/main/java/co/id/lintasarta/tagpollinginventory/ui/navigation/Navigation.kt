@@ -21,6 +21,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import co.id.lintasarta.tagpollinginventory.ui.screens.*
@@ -32,6 +33,7 @@ import co.id.lintasarta.tagpollinginventory.ui.viewmodel.ScreenFlow
 data class NavTabItem(
     val tab: AppTab,
     val label: String,
+    val compactLabel: String = label,
     val activeIcon: ImageVector,
     val inactiveIcon: ImageVector
 )
@@ -137,6 +139,7 @@ fun MainNavigationScreen(viewModel: MainViewModel) {
             NavTabItem(
                 tab = AppTab.DASHBOARD,
                 label = "Dashboard",
+                compactLabel = "Beranda",
                 activeIcon = Icons.Filled.SpaceDashboard,
                 inactiveIcon = Icons.Outlined.SpaceDashboard
             ),
@@ -161,79 +164,145 @@ fun MainNavigationScreen(viewModel: MainViewModel) {
             NavTabItem(
                 tab = AppTab.SETTINGS,
                 label = "Pengaturan",
+                compactLabel = "Setelan",
                 activeIcon = Icons.Filled.Tune,
                 inactiveIcon = Icons.Outlined.Tune
             )
         )
     }
 
-    Scaffold(
-        bottomBar = {
-            if (showBottomBar) {
-                Surface(
-                    shadowElevation = 12.dp,
-                    color = Color.White,
-                    shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val isCompactWidth = maxWidth < 360.dp
+        val useNavRail = maxWidth >= 840.dp
+
+        Row(modifier = Modifier.fillMaxSize()) {
+            if (showBottomBar && useNavRail) {
+                NavigationRail(
+                    containerColor = Color.White,
+                    contentColor = TelecomPrimary,
+                    windowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
                 ) {
-                    NavigationBar(
-                        containerColor = Color.White,
-                        contentColor = TelecomPrimary,
-                        tonalElevation = 0.dp,
-                        modifier = Modifier
-                            .height(84.dp)
-                            .padding(top = 8.dp)
-                    ) {
-                        navTabItems.forEach { item ->
-                            val isSelected = currentTab == item.tab
-
-                            val scaleAnim by animateFloatAsState(
-                                targetValue = if (isSelected) 1.15f else 1.0f,
-                                animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
-                                label = "iconScale"
-                            )
-
-                            val iconColor by animateColorAsState(
-                                targetValue = if (isSelected) TelecomPrimary else Color(0xFF78909C),
-                                animationSpec = tween(durationMillis = 200),
-                                label = "iconColor"
-                            )
-
-                            NavigationBarItem(
-                                selected = isSelected,
-                                onClick = { viewModel.switchTab(item.tab) },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (isSelected) item.activeIcon else item.inactiveIcon,
-                                        contentDescription = item.label,
-                                        tint = iconColor,
-                                        modifier = Modifier
-                                            .size(24.dp)
-                                            .scale(scaleAnim)
-                                    )
-                                },
-                                label = {
-                                    Text(
-                                        text = item.label,
-                                        fontSize = 11.sp,
-                                        fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
-                                        color = if (isSelected) TelecomPrimary else Color(0xFF78909C)
-                                    )
-                                },
-                                colors = NavigationBarItemDefaults.colors(
-                                    indicatorColor = Color(0xFFE3F2FD),
-                                    selectedIconColor = TelecomPrimary,
-                                    unselectedIconColor = Color(0xFF78909C),
-                                    selectedTextColor = TelecomPrimary,
-                                    unselectedTextColor = Color(0xFF78909C)
+                    Spacer(modifier = Modifier.weight(1f))
+                    navTabItems.forEach { item ->
+                        val isSelected = currentTab == item.tab
+                        val iconColor by animateColorAsState(
+                            targetValue = if (isSelected) TelecomPrimary else Color(0xFF78909C),
+                            animationSpec = tween(durationMillis = 200),
+                            label = "railIconColor"
+                        )
+                        NavigationRailItem(
+                            selected = isSelected,
+                            onClick = { viewModel.switchTab(item.tab) },
+                            icon = {
+                                Icon(
+                                    imageVector = if (isSelected) item.activeIcon else item.inactiveIcon,
+                                    contentDescription = item.label,
+                                    tint = iconColor,
+                                    modifier = Modifier.size(24.dp)
                                 )
+                            },
+                            label = {
+                                Text(
+                                    text = item.label,
+                                    fontSize = 11.sp,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                    fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
+                                    color = if (isSelected) TelecomPrimary else Color(0xFF78909C)
+                                )
+                            },
+                            colors = NavigationRailItemDefaults.colors(
+                                indicatorColor = Color(0xFFE3F2FD),
+                                selectedIconColor = TelecomPrimary,
+                                unselectedIconColor = Color(0xFF78909C),
+                                selectedTextColor = TelecomPrimary,
+                                unselectedTextColor = Color(0xFF78909C)
                             )
+                        )
+                    }
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+            }
+
+            Scaffold(
+                modifier = Modifier.weight(1f),
+                contentWindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout),
+                bottomBar = {
+                    if (showBottomBar && !useNavRail) {
+                        Surface(
+                            shadowElevation = 12.dp,
+                            color = Color.White,
+                            shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+                        ) {
+                            NavigationBar(
+                                containerColor = Color.White,
+                                contentColor = TelecomPrimary,
+                                tonalElevation = 0.dp,
+                                windowInsets = WindowInsets.navigationBars.union(
+                                    WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)
+                                )
+                            ) {
+                                navTabItems.forEach { item ->
+                                    val isSelected = currentTab == item.tab
+
+                                    val scaleAnim by animateFloatAsState(
+                                        targetValue = if (isSelected) (if (isCompactWidth) 1.08f else 1.15f) else 1.0f,
+                                        animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
+                                        label = "iconScale"
+                                    )
+
+                                    val iconColor by animateColorAsState(
+                                        targetValue = if (isSelected) TelecomPrimary else Color(0xFF78909C),
+                                        animationSpec = tween(durationMillis = 200),
+                                        label = "iconColor"
+                                    )
+
+                                    NavigationBarItem(
+                                        selected = isSelected,
+                                        onClick = { viewModel.switchTab(item.tab) },
+                                        icon = {
+                                            Icon(
+                                                imageVector = if (isSelected) item.activeIcon else item.inactiveIcon,
+                                                contentDescription = item.label,
+                                                tint = iconColor,
+                                                modifier = Modifier
+                                                    .size(if (isCompactWidth) 22.dp else 24.dp)
+                                                    .scale(scaleAnim)
+                                            )
+                                        },
+                                        label = {
+                                            Text(
+                                                text = if (isCompactWidth) item.compactLabel else item.label,
+                                                fontSize = if (isCompactWidth) 10.sp else 11.sp,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Ellipsis,
+                                                fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
+                                                color = if (isSelected) TelecomPrimary else Color(0xFF78909C)
+                                            )
+                                        },
+                                        colors = NavigationBarItemDefaults.colors(
+                                            indicatorColor = Color(0xFFE3F2FD),
+                                            selectedIconColor = TelecomPrimary,
+                                            unselectedIconColor = Color(0xFF78909C),
+                                            selectedTextColor = TelecomPrimary,
+                                            unselectedTextColor = Color(0xFF78909C)
+                                        )
+                                    )
+                                }
+                            }
                         }
                     }
                 }
-            }
-        }
-    ) { innerPadding ->
-        Surface(modifier = Modifier.padding(innerPadding)) {
+            ) { innerPadding ->
+                Surface(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                        .consumeWindowInsets(innerPadding)
+                        .imePadding()
+                ) {
             when (currentScreen) {
                 ScreenFlow.TAB_ROOT -> {
                     when (currentTab) {
@@ -368,6 +437,8 @@ fun MainNavigationScreen(viewModel: MainViewModel) {
                     viewModel = viewModel,
                     onBackClick = { viewModel.exitQuickTagging() }
                 )
+            }
+        }
             }
         }
     }

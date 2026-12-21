@@ -35,6 +35,7 @@ fun FileManagementScreen(
     val networkStatus by viewModel.networkStatus.collectAsState()
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0.dp),
         topBar = {
             TopBar(
                 title = "Riwayat File Ekspor",

@@ -2,8 +2,10 @@ package co.id.lintasarta.tagpollinginventory.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ListAlt
 import androidx.compose.material.icons.filled.Check
@@ -38,6 +40,7 @@ fun SaveSuccessScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(NeutralBackground)
+            .verticalScroll(rememberScrollState())
             .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
@@ -127,7 +130,7 @@ fun SaveSuccessScreen(
             onClick = onTagNextPole,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(52.dp),
+                .heightIn(min = 52.dp),
             colors = ButtonDefaults.buttonColors(containerColor = TelecomPrimary),
             shape = RoundedCornerShape(12.dp)
         ) {
@@ -150,7 +153,7 @@ fun SaveSuccessScreen(
             onClick = onViewPole,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(52.dp),
+                .heightIn(min = 52.dp),
             shape = RoundedCornerShape(12.dp)
         ) {
             Icon(
@@ -172,7 +175,7 @@ fun SaveSuccessScreen(
             onClick = onBackToSegment,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(50.dp)
+                .heightIn(min = 50.dp)
         ) {
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.ListAlt,

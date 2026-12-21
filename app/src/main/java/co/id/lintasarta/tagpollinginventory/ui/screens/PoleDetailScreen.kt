@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -62,9 +63,17 @@ fun PoleDetailScreen(
     if (pole == null) {
         // Fallback jika ID tiang tidak ditemukan
         Scaffold(
+            contentWindowInsets = WindowInsets(0.dp),
             topBar = {
                 TopAppBar(
-                    title = { Text("Detail Tiang") },
+                    windowInsets = WindowInsets(0.dp),
+                    title = {
+                        Text(
+                            text = "Detail Tiang",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
                     navigationIcon = {
                         IconButton(onClick = onBackClick) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Kembali")
@@ -107,20 +116,26 @@ fun PoleDetailScreen(
     val hasPhoto = !currentPole.photoPath.isNullOrEmpty() && File(currentPole.photoPath).exists()
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0.dp),
         topBar = {
             TopAppBar(
+                windowInsets = WindowInsets(0.dp),
                 title = {
                     Column {
                         Text(
                             text = "PL ${currentPole.sequence} • ${currentPole.effectiveAssetUid}",
                             fontSize = 17.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = activeSegment?.name ?: currentPole.routeName.ifEmpty { "Area 18 - MPO" },
                             fontSize = 12.sp,
-                            color = Color.White.copy(alpha = 0.85f)
+                            color = Color.White.copy(alpha = 0.85f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 },
@@ -167,7 +182,7 @@ fun PoleDetailScreen(
                         onClick = { onOpenInFieldMap(currentPole.id) },
                         modifier = Modifier
                             .weight(1f)
-                            .height(48.dp),
+                            .heightIn(min = 48.dp),
                         shape = RoundedCornerShape(10.dp),
                         border = BorderStroke(1.dp, TelecomPrimary),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = TelecomPrimary)
@@ -182,7 +197,7 @@ fun PoleDetailScreen(
                         onClick = { showRetagDialog = true },
                         modifier = Modifier
                             .weight(2f)
-                            .height(48.dp),
+                            .heightIn(min = 48.dp),
                         shape = RoundedCornerShape(10.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = if (currentPole.status == TagStatus.COMPLETED || currentPole.isExistingPole) {

@@ -245,7 +245,9 @@ fun StatCounterBox(
                 text = title,
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
-                color = color.copy(alpha = 0.9f)
+                color = color.copy(alpha = 0.9f),
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(

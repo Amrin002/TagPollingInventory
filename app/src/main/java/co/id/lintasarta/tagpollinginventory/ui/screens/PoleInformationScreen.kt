@@ -71,6 +71,7 @@ fun PoleInformationScreen(
     }
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0.dp),
         topBar = {
             TopBar(
                 title = "Informasi Tiang",

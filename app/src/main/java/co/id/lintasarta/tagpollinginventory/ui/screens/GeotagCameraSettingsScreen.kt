@@ -36,6 +36,7 @@ fun GeotagCameraSettingsScreen(
     val networkStatus by viewModel.networkStatus.collectAsState()
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0.dp),
         topBar = {
             TopBar(
                 title = "Pengaturan Kamera Geotag",

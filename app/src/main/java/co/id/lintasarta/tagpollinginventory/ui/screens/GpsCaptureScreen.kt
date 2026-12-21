@@ -101,6 +101,7 @@ fun GpsCaptureScreen(
     }
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0.dp),
         topBar = {
             TopBar(
                 title = "Pengambilan GPS",

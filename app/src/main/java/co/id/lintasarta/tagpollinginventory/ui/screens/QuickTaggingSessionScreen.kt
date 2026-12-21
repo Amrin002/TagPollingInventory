@@ -51,7 +51,9 @@ import co.id.lintasarta.tagpollinginventory.camera.CameraPreview
 import co.id.lintasarta.tagpollinginventory.camera.calculateFileSha256
 import co.id.lintasarta.tagpollinginventory.camera.takePhoto
 import co.id.lintasarta.tagpollinginventory.data.model.CameraSettings
+import co.id.lintasarta.tagpollinginventory.data.model.PoleCondition
 import co.id.lintasarta.tagpollinginventory.data.model.PoleEntity
+import co.id.lintasarta.tagpollinginventory.data.model.PoleOwnership
 import co.id.lintasarta.tagpollinginventory.data.model.RouteCoordinate
 import co.id.lintasarta.tagpollinginventory.ui.components.TopBar
 import co.id.lintasarta.tagpollinginventory.ui.components.calculateRealDistanceMeters
@@ -124,6 +126,10 @@ fun QuickTaggingSessionScreen(
     // Screen State for the current pole
     var selectedAssetClass by remember { mutableStateOf(draftPole?.assetClass ?: "pole_9") }
     var selectedEquipment by remember { mutableStateOf<Set<String>>(draftPole?.equipment ?: emptySet()) }
+    var selectedOwnership by remember { mutableStateOf(draftPole?.ownership ?: PoleOwnership.LINTASARTA) }
+    var selectedCondition by remember { mutableStateOf(draftPole?.condition ?: PoleCondition.GOOD) }
+    var customNotes by remember { mutableStateOf(draftPole?.notes ?: "") }
+    var isStatusSectionExpanded by remember { mutableStateOf(false) }
     var gpsState by remember { mutableStateOf(QuickGpsState.NOT_CAPTURED) }
     var capturedOriginalLat by remember { mutableStateOf<Double?>(null) }
     var capturedOriginalLng by remember { mutableStateOf<Double?>(null) }
@@ -170,6 +176,10 @@ fun QuickTaggingSessionScreen(
         if (pole != null) {
             selectedAssetClass = pole.assetClass.ifEmpty { "pole_9" }
             selectedEquipment = pole.equipment
+            selectedOwnership = pole.ownership
+            selectedCondition = pole.condition
+            customNotes = pole.notes
+            isStatusSectionExpanded = false
             if (pole.isExistingPole || pole.effectiveAssetUid.startsWith("POL-")) {
                 isUsingExistingPole = true
             }
@@ -211,6 +221,7 @@ fun QuickTaggingSessionScreen(
     val segmentDisplayName = activeSegment?.name ?: "Segment Alpaca MPO"
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0.dp),
         topBar = {
             TopBar(
                 title = "Form Tagging Tiang",
@@ -349,7 +360,7 @@ fun QuickTaggingSessionScreen(
                         Surface(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(48.dp)
+                                .heightIn(min = 48.dp)
                                 .clickable {
                                     selectedAssetClass = "pole_7"
                                     draftPole?.let { curr ->
@@ -398,7 +409,7 @@ fun QuickTaggingSessionScreen(
                         Surface(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(48.dp)
+                                .heightIn(min = 48.dp)
                                 .clickable {
                                     selectedAssetClass = "pole_9"
                                     draftPole?.let { curr ->
@@ -489,7 +500,7 @@ fun QuickTaggingSessionScreen(
                             Surface(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(38.dp)
+                                    .heightIn(min = 38.dp)
                                     .clickable {
                                         selectedEquipment = if (isSelected) {
                                             selectedEquipment - item
@@ -553,7 +564,7 @@ fun QuickTaggingSessionScreen(
                             Surface(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(38.dp)
+                                    .heightIn(min = 38.dp)
                                     .clickable {
                                         selectedEquipment = if (isSelected) {
                                             selectedEquipment - item
@@ -602,6 +613,302 @@ fun QuickTaggingSessionScreen(
                                     )
                                 }
                             }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+                    HorizontalDivider(color = Color(0xFFEEEEEE))
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    // ==========================================
+                    // STATUS KONDISI & KEPEMILIKAN (COLLAPSIBLE - OPSI A)
+                    // Default: Milik Lintasarta & Kondisi Baik (0 tap tambahan)
+                    // ==========================================
+                    val isNormalDefault = selectedOwnership == PoleOwnership.LINTASARTA &&
+                            selectedCondition == PoleCondition.GOOD &&
+                            customNotes.isBlank()
+
+                    val isSevereCondition = selectedCondition == PoleCondition.DAMAGED ||
+                            selectedCondition == PoleCondition.CRITICAL
+
+                    val ownershipDisplayId = quickOwnershipLabelId(selectedOwnership)
+                    val conditionDisplayId = quickConditionLabelId(selectedCondition)
+                    val summaryOwnerText = if (selectedOwnership == PoleOwnership.LINTASARTA) {
+                        "Milik Lintasarta"
+                    } else {
+                        "Numpang $ownershipDisplayId"
+                    }
+                    val summaryText = "$summaryOwnerText • Kondisi $conditionDisplayId"
+
+                    val bannerBg = when {
+                        isSevereCondition -> Color(0xFFFFEBEE)
+                        !isNormalDefault -> Color(0xFFFFF3E0)
+                        else -> Color(0xFFE8F5E9)
+                    }
+                    val bannerBorder = when {
+                        isSevereCondition -> Color(0xFFEF9A9A)
+                        !isNormalDefault -> Color(0xFFFFCC80)
+                        else -> Color(0xFFC8E6C9)
+                    }
+                    val bannerContentColor = when {
+                        isSevereCondition -> Color(0xFFC62828)
+                        !isNormalDefault -> Color(0xFFE65100)
+                        else -> Color(0xFF2E7D32)
+                    }
+
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { isStatusSectionExpanded = !isStatusSectionExpanded },
+                        shape = RoundedCornerShape(10.dp),
+                        color = bannerBg,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, bannerBorder)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = if (isNormalDefault) Icons.Default.CheckCircle else Icons.Default.Warning,
+                                    contentDescription = null,
+                                    tint = bannerContentColor,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Column {
+                                    Text(
+                                        text = summaryText,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = bannerContentColor,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (customNotes.isNotBlank()) {
+                                        Text(
+                                            text = customNotes.trim(),
+                                            fontSize = 11.sp,
+                                            color = bannerContentColor.copy(alpha = 0.85f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = if (isStatusSectionExpanded) "Tutup" else "Ubah",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = bannerContentColor
+                                )
+                                Icon(
+                                    imageVector = if (isStatusSectionExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                    contentDescription = null,
+                                    tint = bannerContentColor,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    AnimatedVisibility(
+                        visible = isStatusSectionExpanded,
+                        enter = fadeIn() + expandVertically(),
+                        exit = fadeOut() + shrinkVertically()
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            // 1. Kepemilikan Tiang (Bahasa Indonesia)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Kepemilikan Tiang:",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.DarkGray
+                                )
+                                if (!isNormalDefault) {
+                                    Text(
+                                        text = "Reset ke Normal",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = TelecomPrimary,
+                                        modifier = Modifier
+                                            .clickable {
+                                                selectedOwnership = PoleOwnership.LINTASARTA
+                                                selectedCondition = PoleCondition.GOOD
+                                                customNotes = ""
+                                                draftPole?.let { curr ->
+                                                    viewModel.repository.updateDraftAttributes(
+                                                        type = curr.type,
+                                                        condition = PoleCondition.GOOD,
+                                                        ownership = PoleOwnership.LINTASARTA,
+                                                        height = curr.height,
+                                                        tagNumber = curr.tagNumber,
+                                                        hasFoCable = curr.hasFoCable,
+                                                        cableCondition = curr.cableCondition,
+                                                        equipment = selectedEquipment,
+                                                        notes = ""
+                                                    )
+                                                }
+                                            }
+                                            .padding(horizontal = 4.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+
+                            val ownershipRow1 = listOf(PoleOwnership.LINTASARTA, PoleOwnership.PLN)
+                            val ownershipRow2 = listOf(PoleOwnership.TELKOM, PoleOwnership.CUSTOMER)
+
+                            listOf(ownershipRow1, ownershipRow2).forEach { rowItems ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    rowItems.forEach { owner ->
+                                        val isSelected = selectedOwnership == owner
+                                        val activeBg = if (owner == PoleOwnership.LINTASARTA) TelecomPrimary else Color(0xFFEF6C00)
+                                        Surface(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 38.dp)
+                                                .clickable {
+                                                    selectedOwnership = owner
+                                                    draftPole?.let { curr ->
+                                                        viewModel.repository.updateDraftAttributes(
+                                                            type = curr.type,
+                                                            condition = selectedCondition,
+                                                            ownership = owner,
+                                                            height = curr.height,
+                                                            tagNumber = curr.tagNumber,
+                                                            hasFoCable = curr.hasFoCable,
+                                                            cableCondition = curr.cableCondition,
+                                                            equipment = selectedEquipment,
+                                                            notes = customNotes.trim()
+                                                        )
+                                                    }
+                                                },
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = if (isSelected) activeBg else Color(0xFFF5F5F5),
+                                            border = if (isSelected) null else androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE0E0E0))
+                                        ) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .padding(horizontal = 8.dp),
+                                                horizontalArrangement = Arrangement.Center,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                if (isSelected) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Check,
+                                                        contentDescription = null,
+                                                        tint = Color.White,
+                                                        modifier = Modifier.size(14.dp)
+                                                    )
+                                                    Spacer(modifier = Modifier.width(4.dp))
+                                                }
+                                                Text(
+                                                    text = quickOwnershipLabelId(owner),
+                                                    fontSize = 12.sp,
+                                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                                    color = if (isSelected) Color.White else Color(0xFF424242),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // 2. Kondisi Fisik Tiang (Bahasa Indonesia)
+                            Text(
+                                text = "Kondisi Fisik Tiang:",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.DarkGray
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                PoleCondition.entries.forEach { cond ->
+                                    val isSelected = selectedCondition == cond
+                                    val activeBg = when (cond) {
+                                        PoleCondition.GOOD -> Color(0xFF2E7D32)
+                                        PoleCondition.FAIR -> Color(0xFFEF6C00)
+                                        PoleCondition.DAMAGED -> Color(0xFFD84315)
+                                        PoleCondition.CRITICAL -> Color(0xFFC62828)
+                                    }
+                                    Surface(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 38.dp)
+                                            .clickable {
+                                                selectedCondition = cond
+                                                draftPole?.let { curr ->
+                                                    viewModel.repository.updateDraftAttributes(
+                                                        type = curr.type,
+                                                        condition = cond,
+                                                        ownership = selectedOwnership,
+                                                        height = curr.height,
+                                                        tagNumber = curr.tagNumber,
+                                                        hasFoCable = curr.hasFoCable,
+                                                        cableCondition = curr.cableCondition,
+                                                        equipment = selectedEquipment,
+                                                        notes = customNotes.trim()
+                                                    )
+                                                }
+                                            },
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = if (isSelected) activeBg else Color(0xFFF5F5F5),
+                                        border = if (isSelected) null else androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE0E0E0))
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .padding(horizontal = 4.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = quickConditionLabelId(cond),
+                                                fontSize = 12.sp,
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                                color = if (isSelected) Color.White else Color(0xFF424242),
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            // 3. Catatan Tambahan Manual (Opsional)
+                            OutlinedTextField(
+                                value = customNotes,
+                                onValueChange = { customNotes = it },
+                                placeholder = { Text("Catatan tambahan (opsional)...", fontSize = 12.sp) },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true,
+                                shape = RoundedCornerShape(8.dp),
+                                textStyle = LocalTextStyle.current.copy(fontSize = 13.sp)
+                            )
                         }
                     }
                 }
@@ -830,7 +1137,7 @@ fun QuickTaggingSessionScreen(
                             },
                             modifier = Modifier
                                 .weight(1f)
-                                .height(48.dp),
+                                .heightIn(min = 48.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = if (gpsState == QuickGpsState.READY) Color(0xFF2E7D32) else TelecomPrimary
                             ),
@@ -875,7 +1182,7 @@ fun QuickTaggingSessionScreen(
                                 }
                                 showSafetyDeferralDialog = true
                             },
-                            modifier = Modifier.height(48.dp),
+                            modifier = Modifier.heightIn(min = 48.dp),
                             shape = RoundedCornerShape(10.dp),
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFD32F2F))
                         ) {
@@ -994,7 +1301,7 @@ fun QuickTaggingSessionScreen(
                         },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(48.dp),
+                            .heightIn(min = 48.dp),
                         shape = RoundedCornerShape(10.dp)
                     ) {
                         Icon(
@@ -1033,6 +1340,7 @@ fun QuickTaggingSessionScreen(
                     }
 
                     isSubmitting = true
+                    val trimmedNotes = customNotes.trim().ifBlank { null }
                     viewModel.submitQuickTagPole(
                         photoPath = photo,
                         finalLat = finalLat,
@@ -1044,7 +1352,10 @@ fun QuickTaggingSessionScreen(
                         isExistingPole = isUsingExistingPole,
                         photoSha256 = capturedPhotoSha256,
                         accuracy = currentLocation.accuracy,
+                        notes = trimmedNotes,
                         equipment = selectedEquipment,
+                        condition = selectedCondition,
+                        ownership = selectedOwnership,
                         onSuccess = { savedCode ->
                             isSubmitting = false
                             lastSubmittedPoleCode = savedCode
@@ -1060,6 +1371,10 @@ fun QuickTaggingSessionScreen(
                             capturedPhotoSha256 = null
                             isUsingExistingPole = false
                             selectedEquipment = emptySet()
+                            selectedOwnership = PoleOwnership.LINTASARTA
+                            selectedCondition = PoleCondition.GOOD
+                            customNotes = ""
+                            isStatusSectionExpanded = false
 
                             coroutineScope.launch {
                                 scrollState.animateScrollTo(0)
@@ -1069,7 +1384,7 @@ fun QuickTaggingSessionScreen(
                 },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(56.dp),
+                    .heightIn(min = 56.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = if (isSubmitEnabled) Color(0xFF2E7D32) else TelecomPrimary
                 ),
@@ -1193,6 +1508,10 @@ fun QuickTaggingSessionScreen(
                                 isMarkerManuallyAdjusted = false
                                 capturedPhotoPath = null
                                 isUsingExistingPole = false
+                                selectedOwnership = PoleOwnership.LINTASARTA
+                                selectedCondition = PoleCondition.GOOD
+                                customNotes = ""
+                                isStatusSectionExpanded = false
 
                                 coroutineScope.launch {
                                     scrollState.animateScrollTo(0)
@@ -1246,6 +1565,20 @@ fun LegendItem(color: Color, label: String) {
         Spacer(modifier = Modifier.width(5.dp))
         Text(text = label, fontSize = 11.sp, color = Color(0xFF455A64), fontWeight = FontWeight.Medium)
     }
+}
+
+internal fun quickOwnershipLabelId(ownership: PoleOwnership): String = when (ownership) {
+    PoleOwnership.LINTASARTA -> "Lintasarta"
+    PoleOwnership.PLN -> "PLN"
+    PoleOwnership.TELKOM -> "Telkom"
+    PoleOwnership.CUSTOMER -> "Mitra / Pelanggan"
+}
+
+internal fun quickConditionLabelId(condition: PoleCondition): String = when (condition) {
+    PoleCondition.GOOD -> "Baik"
+    PoleCondition.FAIR -> "Cukup"
+    PoleCondition.DAMAGED -> "Rusak"
+    PoleCondition.CRITICAL -> "Kritis"
 }
 
 /**

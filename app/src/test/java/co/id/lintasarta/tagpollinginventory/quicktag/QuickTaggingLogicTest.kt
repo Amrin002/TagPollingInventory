@@ -3,6 +3,8 @@ package co.id.lintasarta.tagpollinginventory.quicktag
 import co.id.lintasarta.tagpollinginventory.data.model.*
 import co.id.lintasarta.tagpollinginventory.location.GpsQualityClass
 import co.id.lintasarta.tagpollinginventory.ui.screens.QuickGpsState
+import co.id.lintasarta.tagpollinginventory.ui.screens.quickConditionLabelId
+import co.id.lintasarta.tagpollinginventory.ui.screens.quickOwnershipLabelId
 import org.junit.Assert.*
 import org.junit.Test
 import kotlin.math.atan2
@@ -179,5 +181,77 @@ class QuickTaggingLogicTest {
         assertTrue(pole2.photoPaths.isEmpty())
         assertEquals(TagStatus.NOT_TAGGED, pole2.status)
         assertEquals("PL-JPR-CTR-002", pole2.poleCode)
+    }
+
+    @Test
+    fun testQuickTagDefault_isLintasartaAndGoodConditionCompleted() {
+        val pole = Pole(
+            id = "POLE-QT-DEFAULT",
+            segmentId = "SEG-QT-01",
+            sequence = 1,
+            latitude = -3.6954,
+            longitude = 128.1814,
+            photoPath = "/sdcard/photos/pole_default.jpg"
+        ).withCalculatedStatus()
+
+        assertEquals(PoleOwnership.LINTASARTA, pole.ownership)
+        assertEquals(PoleCondition.GOOD, pole.condition)
+        assertEquals(TagStatus.COMPLETED, pole.status)
+    }
+
+    @Test
+    fun testQuickTagDamagedOrCritical_setsConflictStatus() {
+        val damagedPole = Pole(
+            id = "POLE-QT-DMG",
+            segmentId = "SEG-QT-01",
+            sequence = 2,
+            latitude = -3.6955,
+            longitude = 128.1815,
+            photoPath = "/sdcard/photos/pole_dmg.jpg",
+            condition = PoleCondition.DAMAGED,
+            ownership = PoleOwnership.LINTASARTA,
+            notes = "Miring, Karatan / Keropos"
+        ).withCalculatedStatus()
+
+        val criticalPole = damagedPole.copy(
+            id = "POLE-QT-CRIT",
+            condition = PoleCondition.CRITICAL
+        ).withCalculatedStatus()
+
+        assertEquals(TagStatus.CONFLICT, damagedPole.status)
+        assertEquals(TagStatus.CONFLICT, criticalPole.status)
+    }
+
+    @Test
+    fun testQuickTagPartnerOwnership_preservesOwnershipAndNotes() {
+        val partnerPole = Pole(
+            id = "POLE-QT-PLN",
+            segmentId = "SEG-QT-01",
+            sequence = 3,
+            latitude = -3.6956,
+            longitude = 128.1816,
+            photoPath = "/sdcard/photos/pole_pln.jpg",
+            condition = PoleCondition.GOOD,
+            ownership = PoleOwnership.PLN,
+            notes = "Tiang PLN depan pasar"
+        ).withCalculatedStatus()
+
+        assertEquals(PoleOwnership.PLN, partnerPole.ownership)
+        assertEquals(PoleCondition.GOOD, partnerPole.condition)
+        assertEquals(TagStatus.COMPLETED, partnerPole.status)
+        assertEquals("Tiang PLN depan pasar", partnerPole.notes)
+    }
+
+    @Test
+    fun testQuickTagIndonesianLabels() {
+        assertEquals("Lintasarta", quickOwnershipLabelId(PoleOwnership.LINTASARTA))
+        assertEquals("PLN", quickOwnershipLabelId(PoleOwnership.PLN))
+        assertEquals("Telkom", quickOwnershipLabelId(PoleOwnership.TELKOM))
+        assertEquals("Mitra / Pelanggan", quickOwnershipLabelId(PoleOwnership.CUSTOMER))
+
+        assertEquals("Baik", quickConditionLabelId(PoleCondition.GOOD))
+        assertEquals("Cukup", quickConditionLabelId(PoleCondition.FAIR))
+        assertEquals("Rusak", quickConditionLabelId(PoleCondition.DAMAGED))
+        assertEquals("Kritis", quickConditionLabelId(PoleCondition.CRITICAL))
     }
 }

@@ -63,6 +63,7 @@ fun PoleInventoryListScreen(
     val localRecords = completed + conflict
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0.dp),
         topBar = {
             TopBar(
                 title = "Daftar Inventaris Lokal",

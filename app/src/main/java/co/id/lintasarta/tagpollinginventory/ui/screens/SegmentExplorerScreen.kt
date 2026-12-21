@@ -162,17 +162,21 @@ fun SegmentExplorerScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "Daftar Segmen",
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                     )
                     Text(
                         text = "Area ${currentUser.areaId} ${currentUser.areaLabel} • ${filteredSegments.size} Rute",
                         fontSize = 12.sp,
-                        color = Color.White.copy(alpha = 0.85f)
+                        color = Color.White.copy(alpha = 0.85f),
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                     )
                 }
 
@@ -181,8 +185,7 @@ fun SegmentExplorerScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     IconButton(
-                        onClick = { showAddManualRouteDialog = true },
-                        modifier = Modifier.size(32.dp)
+                        onClick = { showAddManualRouteDialog = true }
                     ) {
                         Icon(
                             imageVector = Icons.Default.AddCircleOutline,
@@ -541,8 +544,7 @@ fun SegmentExplorerCard(
                 horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 IconButton(
-                    onClick = onPinToggle,
-                    modifier = Modifier.size(28.dp)
+                    onClick = onPinToggle
                 ) {
                     Icon(
                         imageVector = if (segment.isPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,

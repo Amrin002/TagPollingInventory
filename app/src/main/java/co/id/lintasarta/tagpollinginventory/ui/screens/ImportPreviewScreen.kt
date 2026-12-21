@@ -51,6 +51,7 @@ fun ImportPreviewScreen(
     val isValidRoute = (previewData?.coordinateCount ?: 0) > 0 || (previewData?.referencePoleCount ?: 0) > 0
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0.dp),
         topBar = {
             TopBar(
                 title = "Pratinjau Impor Rute",

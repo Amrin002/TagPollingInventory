@@ -46,6 +46,7 @@ fun ReviewPoleScreen(
     val displayPoleCode = draftPole?.poleCode?.ifEmpty { draftPole?.id } ?: "Target Pole"
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0.dp),
         topBar = {
             TopBar(
                 title = "Tinjau Data Tiang",

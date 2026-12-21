@@ -103,6 +103,7 @@ fun FieldMapScreen(
     }
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0.dp),
         topBar = {
             TopBar(
                 title = "Peta Lapangan",

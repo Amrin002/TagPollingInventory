@@ -872,14 +872,18 @@ class InventoryRepository(private val context: Context) {
         matchStatus: String = "MATCHED",
         notes: String? = null,
         accuracy: Float = 2.5f,
-        equipment: Set<String>? = null
+        equipment: Set<String>? = null,
+        condition: PoleCondition? = null,
+        ownership: PoleOwnership? = null
     ): PoleEntity? {
         val draft = _currentDraftPole.value?.takeIf { it.id == poleId } ?: _poles.value[poleId] ?: return null
         val now = SimpleDateFormat("dd MMM yyyy — HH:mm", Locale.US).format(Date())
+        val effectiveCondition = condition ?: draft.condition
+        val effectiveOwnership = ownership ?: draft.ownership
 
         val calculatedStatus = when {
             isSafetyDeferred -> TagStatus.CONFLICT
-            draft.condition == PoleCondition.CRITICAL || draft.condition == PoleCondition.DAMAGED -> TagStatus.CONFLICT
+            effectiveCondition == PoleCondition.CRITICAL || effectiveCondition == PoleCondition.DAMAGED -> TagStatus.CONFLICT
             isExistingPole || draft.syncStatus == "SYNCED" -> TagStatus.COMPLETED
             latitude != 0.0 && !photoPath.isNullOrEmpty() -> TagStatus.COMPLETED
             else -> TagStatus.NOT_TAGGED
@@ -898,6 +902,8 @@ class InventoryRepository(private val context: Context) {
             assetClass = assetClass,
             assetType = assetType,
             height = if (assetClass == "pole_7") "7m" else "9m",
+            condition = effectiveCondition,
+            ownership = effectiveOwnership,
             capturedTimestamp = now,
             timestamp = now,
             syncStatus = "PENDING",

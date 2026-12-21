@@ -325,6 +325,7 @@ fun PhotoCaptureScreenContent(
             val currentSpec = photoCategorySpecs.find { it.index == activeCameraSlotIndex }
             
             Scaffold(
+                contentWindowInsets = WindowInsets(0.dp),
                 topBar = {
                     TopBar(
                         title = currentSpec?.title ?: "Ambil Foto",
@@ -557,6 +558,7 @@ fun PhotoCaptureScreenContent(
         } else {
             // MODE 1: STRUCTURED PHOTO DOCUMENTATION CHECKLIST SCREEN
             Scaffold(
+                contentWindowInsets = WindowInsets(0.dp),
                 topBar = {
                     TopBar(
                         title = "Ambil Foto Tiang",

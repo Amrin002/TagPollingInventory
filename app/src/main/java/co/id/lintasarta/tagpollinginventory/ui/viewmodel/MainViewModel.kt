@@ -1099,6 +1099,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         accuracy: Float = 2.5f,
         notes: String? = null,
         equipment: Set<String>? = null,
+        condition: PoleCondition = PoleCondition.GOOD,
+        ownership: PoleOwnership = PoleOwnership.LINTASARTA,
         onSuccess: (String) -> Unit
     ) {
         val draft = currentDraftPole.value ?: return
@@ -1115,7 +1117,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             photoSha256 = photoSha256,
             accuracy = accuracy,
             notes = notes,
-            equipment = equipment
+            equipment = equipment,
+            condition = condition,
+            ownership = ownership
         )
         val poleCode = saved?.assetUid?.ifEmpty { saved.poleCode.ifEmpty { saved.id } } ?: draft.assetUid.ifEmpty { draft.poleCode.ifEmpty { draft.id } }
         onSuccess(poleCode)

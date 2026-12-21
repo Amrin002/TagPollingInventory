@@ -239,6 +239,7 @@ fun SegmentDetailScreen(
     }
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0.dp),
         topBar = {
             TopBar(
                 title = activeSegment.name,
@@ -248,12 +249,16 @@ fun SegmentDetailScreen(
             )
         }
     ) { innerPadding ->
-        Column(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
                 .background(NeutralBackground)
         ) {
+            val mapHeight = (maxHeight * 0.32f).coerceIn(150.dp, 260.dp)
+            Column(
+                modifier = Modifier.fillMaxSize()
+            ) {
             // 1. STATS METRIC BAR
             Row(
                 modifier = Modifier
@@ -287,7 +292,7 @@ fun SegmentDetailScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(260.dp)
+                    .height(mapHeight)
                     .clipToBounds()
             ) {
                 OsmSegmentDetailMapView(
@@ -347,7 +352,7 @@ fun SegmentDetailScreen(
                         },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(48.dp),
+                            .heightIn(min = 48.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00897B)),
                         shape = RoundedCornerShape(10.dp)
                     ) {
@@ -600,8 +605,7 @@ fun SegmentDetailScreen(
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     if (isMissing) {
                                         IconButton(
-                                            onClick = { viewModel.restoreMissingPole(pole.id) },
-                                            modifier = Modifier.size(32.dp)
+                                            onClick = { viewModel.restoreMissingPole(pole.id) }
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Default.Restore,
@@ -615,8 +619,7 @@ fun SegmentDetailScreen(
                                             onClick = {
                                                 missingReasonText = "Nihil Lapangan / Tidak Ditemukan"
                                                 poleToMarkMissing = pole
-                                            },
-                                            modifier = Modifier.size(32.dp)
+                                            }
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Default.Warning,
@@ -642,6 +645,7 @@ fun SegmentDetailScreen(
                     }
                 }
             }
+        }
         }
     }
 }

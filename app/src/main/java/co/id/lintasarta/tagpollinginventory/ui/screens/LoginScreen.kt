@@ -134,7 +134,7 @@ fun LoginScreenContent(
                             colors = listOf(TelecomPrimaryDark, TelecomPrimary)
                         )
                     )
-                    .padding(top = 40.dp, bottom = 28.dp, start = 20.dp, end = 20.dp)
+                    .padding(top = 20.dp, bottom = 28.dp, start = 20.dp, end = 20.dp)
             ) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
@@ -148,17 +148,21 @@ fun LoginScreenContent(
                     ) {
                         if (canGoBack) {
                             IconButton(
-                                onClick = onBackClick,
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .background(Color.White.copy(alpha = 0.2f), CircleShape)
+                                onClick = onBackClick
                             ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                    contentDescription = "Kembali",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(20.dp)
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .background(Color.White.copy(alpha = 0.2f), CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                        contentDescription = "Kembali",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
                             }
                         } else {
                             // Logo / Brand Icon

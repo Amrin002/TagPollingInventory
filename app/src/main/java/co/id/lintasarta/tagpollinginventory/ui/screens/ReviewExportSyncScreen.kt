@@ -107,6 +107,7 @@ fun ReviewExportSyncScreen(
     val safetyDeferredCount = allPoles.count { it.isSafetyDeferred }
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0.dp),
         topBar = {
             Surface(
                 color = TelecomPrimary,
@@ -119,17 +120,21 @@ fun ReviewExportSyncScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Sync & Export",
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                         )
                         Text(
                             text = "Area ${currentUser.areaId} - ${currentUser.areaLabel} • $totalPolesCount Tiang Disurvei",
                             fontSize = 12.sp,
-                            color = Color.White.copy(alpha = 0.85f)
+                            color = Color.White.copy(alpha = 0.85f),
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                         )
                     }
 
@@ -298,7 +303,7 @@ fun ReviewExportSyncScreen(
                             enabled = !isUploadingGDrive && !isExportingJsonFolder && !isExportingKmz && !isExportingCsv,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(50.dp),
+                                .heightIn(min = 50.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1B5E20)),
                             shape = RoundedCornerShape(10.dp)
                         ) {
@@ -340,7 +345,7 @@ fun ReviewExportSyncScreen(
                             enabled = !isUploadingGDrive && !isExportingJsonFolder && !isExportingKmz && !isExportingCsv,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(50.dp),
+                                .heightIn(min = 50.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00695C)),
                             shape = RoundedCornerShape(10.dp)
                         ) {
@@ -480,7 +485,7 @@ fun ReviewExportSyncScreen(
                                 enabled = !isExportingJsonFolder && !isUploadingGDrive && !isExportingKmz && !isExportingCsv,
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(44.dp),
+                                    .heightIn(min = 44.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1565C0)),
                                 shape = RoundedCornerShape(10.dp)
                             ) {
@@ -520,7 +525,7 @@ fun ReviewExportSyncScreen(
                                 enabled = !isExportingJsonFolder && !isUploadingGDrive && !isExportingKmz && !isExportingCsv,
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(44.dp),
+                                    .heightIn(min = 44.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32)),
                                 shape = RoundedCornerShape(10.dp)
                             ) {

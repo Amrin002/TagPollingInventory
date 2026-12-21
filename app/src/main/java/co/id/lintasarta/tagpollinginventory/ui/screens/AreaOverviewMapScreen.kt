@@ -168,6 +168,7 @@ fun AreaOverviewMapScreen(
     }
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0.dp),
         topBar = {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -181,7 +182,7 @@ fun AreaOverviewMapScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
                                 imageVector = Icons.Default.Map,
@@ -194,13 +195,17 @@ fun AreaOverviewMapScreen(
                                 text = "Peta Sebaran Rute FO",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = Color.White
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                             )
                         }
                         Text(
                             text = "Area ${currentUser.areaId} ${currentUser.areaLabel.uppercase()} • ${filteredSegments.size} dari ${allSegments.size} Rute Segmen",
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.85f)
+                            color = Color.White.copy(alpha = 0.85f),
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                         )
                     }
 
@@ -388,7 +393,7 @@ fun AreaOverviewMapScreen(
                     containerColor = Color.White,
                     contentColor = TelecomPrimary,
                     shape = CircleShape,
-                    modifier = Modifier.size(46.dp)
+                    modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.MyLocation,
@@ -403,7 +408,7 @@ fun AreaOverviewMapScreen(
                     containerColor = Color.White,
                     contentColor = Color.DarkGray,
                     shape = CircleShape,
-                    modifier = Modifier.size(40.dp)
+                    modifier = Modifier.size(48.dp)
                 ) {
                     Icon(Icons.Default.Add, contentDescription = "Perbesar")
                 }
@@ -414,7 +419,7 @@ fun AreaOverviewMapScreen(
                     containerColor = Color.White,
                     contentColor = Color.DarkGray,
                     shape = CircleShape,
-                    modifier = Modifier.size(40.dp)
+                    modifier = Modifier.size(48.dp)
                 ) {
                     Icon(Icons.Default.Remove, contentDescription = "Perkecil")
                 }
